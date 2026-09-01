@@ -14,11 +14,11 @@ detailed report (HTML, JSON, Markdown) at the end.
 
 ## Quick start
 
-Clone the repository (GitHub username goes where `<username>` is):
+Clone the repository (GitHub: **cameleonnbss**):
 
 ```bash
 # Linux / macOS
-git clone https://github.com/<username>/autosecaudit.git
+git clone https://github.com/cameleonnbss/autosecaudit.git
 cd autosecaudit
 python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
@@ -27,7 +27,7 @@ python3 autosecaudit.py
 
 ```powershell
 # Windows (PowerShell or cmd)
-git clone https://github.com/<username>/autosecaudit.git
+git clone https://github.com/cameleonnbss/autosecaudit.git
 cd autosecaudit
 py -m venv venv
 venv\Scripts\activate
@@ -38,8 +38,9 @@ py autosecaudit.py
 Or simply double-click `run.bat` on Windows (it uses the `py` launcher and
 falls back to `python`).
 
-> Replace `<username>` with your GitHub username. The tool was created by
-> **camzzz** — see [LICENSE](LICENSE) (MIT, 2026).
+> Created by **cameleonnbss** (aka *camzzz*) —
+> [github.com/cameleonnbss](https://github.com/cameleonnbss) — see
+> [LICENSE](LICENSE) (MIT, 2026).
 
 ## Features
 
@@ -363,6 +364,8 @@ py -m pytest tests/ -v
 
 ## License
 
-MIT © 2026 **camzzz** — see [LICENSE](LICENSE).
+MIT © 2026 **cameleonnbss** (camzzz) — see [LICENSE](LICENSE).
+
+[![GitHub](https://img.shields.io/badge/GitHub-cameleonnbss-181717?logo=github)](https://github.com/cameleonnbss)
 
 Use responsibly and only on systems you own or are authorized to test.
