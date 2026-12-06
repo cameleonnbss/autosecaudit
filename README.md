@@ -11,6 +11,10 @@ detailed report (HTML, JSON, Markdown) at the end.
 > ⚠️ **Authorized testing only.** This tool is intended exclusively for systems
 > you own or for which you have explicit written authorization to test. The
 > tool refuses to scan without an explicit `YES` confirmation from the user.
+>
+> **Legal:** the author and contributors accept no liability for misuse. All
+> responsibility rests with the person running the tool — see
+> [DISCLAIMER.md](DISCLAIMER.md). Unauthorized access is a criminal offence.
 
 ## Quick start
 
@@ -46,6 +50,10 @@ falls back to `python`).
 
 - **CLI interface** with interactive mode selection
 - **Authorization gate** — refuses to run without explicit `YES` confirmation
+- **Proof-of-ownership gate** (`--require-proof`) — verifies control of the
+  target through a DNS TXT record or a `/.well-known` file before scanning
+- **Flexible target input** — `https://example.com`, `example.com` or
+  `192.0.2.10:8443` are all accepted
 - **Modular architecture** — 24+ detection module families
 - **Site OSINT** — hosting provider, geolocation, ISP/ASN, registrar, domain age,
   expiration, nameservers, public emails (WHOIS/RDAP + mailto links on pages),
@@ -232,6 +240,28 @@ I confirm that I have explicit permission to test this target.
 Type YES to continue: YES
 ```
 
+### Proof of ownership (recommended)
+
+A hash of a local file proves nothing: anyone can hash any file. AutoSecAudit
+verifies control over the target itself with read-only proofs:
+
+1. **DNS TXT** record on `_autosecaudit.<domain>` containing the token, or
+2. **HTTPS file** at `/.well-known/autosecaudit-verification.txt` on the
+   target origin containing the token (works for bare IPs too).
+
+```bash
+# 1. get a token and the exact DNS / file instructions
+py autosecaudit.py https://example.com --verify-ownership
+
+# 2. publish the token, then scan with ownership enforced
+py autosecaudit.py https://example.com --mode deep --require-proof \
+    --ownership-token autosecaudit-verify-....
+```
+
+To enforce it permanently, set `safety.require_ownership_proof: true` and
+`safety.ownership_token: "..."` in `config.yaml` (shipped enabled). A failed
+verification aborts the scan before any test is sent.
+
 ## Scan Modes
 
 | Mode | Description |
@@ -248,6 +278,10 @@ Type YES to continue: YES
 target:
   url: "https://example.com"
   allowed_hosts: ["example.com", "www.example.com"]
+  auth:
+    username: ""          # HTTP Basic auth (optional)
+    password: ""
+    cookie: ""            # e.g. "session=abc; theme=dark"
 
 scan:
   mode: standard
@@ -265,9 +299,23 @@ safety:
   authorized_only: true
   destructive_tests: false
   brute_force: false
+  require_ownership_proof: true
+  ownership_token: ""
 ```
 
 **Destructive options are disabled by default and cannot be toggled on accidentally.**
+
+### Authenticated scans
+
+`target.auth` is applied by the HTTP client to every request: `username` /
+`password` enable HTTP Basic auth, `cookie` seeds the session cookie jar (the
+client keeps cookies set by the login flow). The same values can be passed with
+`--username`, `--password` and `--cookie`, but the command line is visible in
+shell history, so `config.yaml` is preferred. Credentials are redacted from the
+scan log.
+
+**Proof of ownership is enabled in the shipped `config.yaml`** (`require_ownership_proof: true`).
+Set `ownership_token` after publishing it, or pass `--ownership-token`.
 
 ## Checks Performed
 
@@ -347,7 +395,9 @@ Generated in `reports/`:
 - ❌ No data modification
 - ❌ No brute force by default
 - ❌ No mass file download
+- ❌ No destructive exploitation (safe PoCs only)
 - ✅ Explicit authorization required
+- ✅ Proof-of-ownership gate available (DNS TXT / `.well-known` token)
 - ✅ Rate limiting & timeouts
 - ✅ Secret redaction in logs
 - ✅ CTRL+C graceful stop
@@ -361,6 +411,12 @@ python3 -m pytest tests/ -v
 # Windows
 py -m pytest tests/ -v
 ```
+
+## Legal
+
+Use is restricted to systems you own or are explicitly authorized to test.
+The author and contributors accept no liability for misuse; all responsibility
+rests with the operator. Read [DISCLAIMER.md](DISCLAIMER.md) before use.
 
 ## License
 

@@ -39,7 +39,9 @@ class HttpClient:
 
     def __init__(self, timeout: int = 10, rate_limit: int = 2,
                  retries: int = 2, cache: bool = True,
-                 user_agent: str = "AutoSecAudit/1.0 (+authorized-testing)"):
+                 user_agent: str = "AutoSecAudit/1.0 (+authorized-testing)",
+                 auth_username: str = "", auth_password: str = "",
+                 auth_cookie: str = ""):
         self.timeout = timeout
         self.rate_limit = max(1, rate_limit)
         self.retries = max(0, retries)
@@ -56,6 +58,12 @@ class HttpClient:
             "User-Agent": user_agent,
             "Accept": "*/*",
         })
+        # Authenticated scans: HTTP Basic auth and/or a session cookie.
+        if auth_username:
+            self._session.auth = (auth_username, auth_password)
+        cookies = self.parse_cookie_header(auth_cookie)
+        if cookies:
+            self._session.cookies.update(cookies)
         retry = Retry(
             total=self.retries,
             backoff_factor=0.5,
@@ -69,6 +77,16 @@ class HttpClient:
     @staticmethod
     def _cache_key(method: str, url: str) -> str:
         return hashlib.sha256(f"{method}:{url}".encode()).hexdigest()
+
+    @staticmethod
+    def parse_cookie_header(value: str) -> Dict[str, str]:
+        """Parse a ``a=1; b=2`` cookie string into session cookie values."""
+        cookies: Dict[str, str] = {}
+        for part in (value or "").split(";"):
+            name, sep, val = part.partition("=")
+            if sep and name.strip():
+                cookies[name.strip()] = val.strip()
+        return cookies
 
     def _throttle(self) -> None:
         with self._lock:
