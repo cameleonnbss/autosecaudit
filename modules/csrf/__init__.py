@@ -63,7 +63,7 @@ class CSRFModule(BaseModule):
                             "sent on cross-site requests, enabling CSRF attacks."
                         ),
                         module=self.name,
-                        remediation="Set SameSite=Lax or SameSite=Strict on all session cookies.",
+                        recommendation="Set SameSite=Lax or SameSite=Strict on all session cookies.",
                         cwe="CWE-1275",
                     ))
 
@@ -93,7 +93,7 @@ class CSRFModule(BaseModule):
                                     "of an authenticated user."
                                 ),
                                 module=self.name,
-                                remediation="Add a unique, server-validated CSRF token to all state-changing forms.",
+                                recommendation="Add a unique, server-validated CSRF token to all state-changing forms.",
                                 cwe="CWE-352",
                             ))
                             break

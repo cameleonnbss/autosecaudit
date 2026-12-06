@@ -53,7 +53,7 @@ class CookieModule(BaseModule):
                     target=target,
                     description=f"Cookie '{name}' is set without the Secure flag over HTTPS.",
                     module=self.name,
-                    remediation="Always set Secure flag on cookies in HTTPS applications.",
+                    recommendation="Always set Secure flag on cookies in HTTPS applications.",
                     cwe="CWE-614",
                 ))
 
@@ -65,7 +65,7 @@ class CookieModule(BaseModule):
                     target=target,
                     description=f"Session cookie '{name}' lacks the HttpOnly flag.",
                     module=self.name,
-                    remediation="Set HttpOnly on all session-related cookies.",
+                    recommendation="Set HttpOnly on all session-related cookies.",
                     cwe="CWE-1004",
                 ))
 
@@ -79,7 +79,7 @@ class CookieModule(BaseModule):
                         target=target,
                         description=f"Cookie '{name}' has low estimated entropy ({entropy:.0f} bits).",
                         module=self.name,
-                        remediation="Use a CSPRNG to generate session tokens with >= 128 bits entropy.",
+                        recommendation="Use a CSPRNG to generate session tokens with >= 128 bits entropy.",
                         cwe="CWE-330",
                     ))
 

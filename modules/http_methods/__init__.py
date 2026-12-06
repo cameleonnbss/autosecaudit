@@ -50,7 +50,7 @@ class HTTPMethodsModule(BaseModule):
                             endpoint=base + "/",
                             description=f"The {method} method is enabled.",
                             module=self.name,
-                            remediation=f"Disable the {method} method on the web server.",
+                            recommendation=f"Disable the {method} method on the web server.",
                             cwe="CWE-16",
                         ))
 
@@ -64,7 +64,7 @@ class HTTPMethodsModule(BaseModule):
                             endpoint=base + "/",
                             description=f"The {method} method is listed in Allow.",
                             module=self.name,
-                            remediation=f"Ensure {method} requires proper authentication.",
+                            recommendation=f"Ensure {method} requires proper authentication.",
                             cwe="CWE-16",
                         ))
         except Exception:

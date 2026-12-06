@@ -56,7 +56,7 @@ class HostHeaderModule(BaseModule):
                             description=f"Password reset endpoint reflects the Host header value '{evil_host}' in the response.",
                             module=self.name,
                             evidence=f"Host header value '{evil_host}' found in response body.",
-                            remediation="Never use the Host header to construct URLs.",
+                            recommendation="Never use the Host header to construct URLs.",
                             cwe="CWE-644",
                         ))
                         break
@@ -70,7 +70,7 @@ class HostHeaderModule(BaseModule):
                             endpoint=url,
                             description=f"Response contains an absolute URL using the injected Host header value '{evil_host}'.",
                             module=self.name,
-                            remediation="Use a fixed, trusted base URL instead of the Host header.",
+                            recommendation="Use a fixed, trusted base URL instead of the Host header.",
                             cwe="CWE-644",
                         ))
                         break

@@ -49,7 +49,7 @@ class HTTPSmugglingModule(BaseModule):
                     target=target,
                     description="No proxy/CDN headers detected. Smuggling typically requires a proxy.",
                     module=self.name,
-                    remediation="Ensure all proxies normalize Transfer-Encoding and Content-Length headers.",
+                    recommendation="Ensure all proxies normalize Transfer-Encoding and Content-Length headers.",
                     cwe="CWE-444",
                 ))
         except Exception:

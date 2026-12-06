@@ -78,7 +78,7 @@ class RateLimitModule(BaseModule):
                             description=f"Sent {test_count} rapid requests without triggering rate limiting.",
                             module=self.name,
                             evidence=f"Status codes: {statuses}",
-                            remediation="Implement rate limiting with progressive delays and account lockout.",
+                            recommendation="Implement rate limiting with progressive delays and account lockout.",
                             cwe="CWE-770",
                         ))
             except Exception:

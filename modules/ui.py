@@ -193,7 +193,7 @@ def print_banner() -> None:
         _safe_print(_wrap("         AUTOSECAUDIT", "cyan"))
         _safe_print(_wrap("  Automated Security Assessment Tool", "cyan"))
         _safe_print(_wrap("=" * 50, "cyan"))
-    _safe_print(_wrap("  v2.0  |  Adaptive Attack Engine  |  45+ Modules", "gray"))
+    _safe_print(_wrap("  v2.0  |  Adaptive Attack Engine  |  60+ Modules", "gray"))
     _safe_print("")
 
 # --- Basic output functions ---

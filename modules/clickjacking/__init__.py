@@ -49,7 +49,7 @@ class ClickjackingModule(BaseModule):
                     endpoint=base + "/",
                     description="Neither X-Frame-Options nor CSP frame-ancestors is set.",
                     module=self.name,
-                    remediation="Set X-Frame-Options: DENY or CSP frame-ancestors 'none'.",
+                    recommendation="Set X-Frame-Options: DENY or CSP frame-ancestors 'none'.",
                     cwe="CWE-1021",
                 ))
             elif xfo and xfo.upper() == "SAMEORIGIN":
@@ -61,7 +61,7 @@ class ClickjackingModule(BaseModule):
                     endpoint=base + "/",
                     description="X-Frame-Options is set to SAMEORIGIN. A subdomain XSS could still enable clickjacking.",
                     module=self.name,
-                    remediation="Consider using DENY or CSP frame-ancestors for stricter control.",
+                    recommendation="Consider using DENY or CSP frame-ancestors for stricter control.",
                     cwe="CWE-1021",
                 ))
         except Exception:

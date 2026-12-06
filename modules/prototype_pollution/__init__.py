@@ -61,7 +61,7 @@ class PrototypePollutionModule(BaseModule):
                             description="JSON payload with __proto__ was sent and probe key appears in response.",
                             module=self.name,
                             evidence=f"Payload: {json.dumps(payload)}",
-                            remediation="Freeze Object.prototype; validate/whitelist input keys.",
+                            recommendation="Freeze Object.prototype; validate/whitelist input keys.",
                             cwe="CWE-1321",
                         ))
                         break
@@ -86,7 +86,7 @@ class PrototypePollutionModule(BaseModule):
                             endpoint=js_url,
                             description=f"JavaScript file contains '{pat}' which may be vulnerable to prototype pollution.",
                             module=self.name,
-                            remediation="Use Object.create(null) or Map instead of plain objects.",
+                            recommendation="Use Object.create(null) or Map instead of plain objects.",
                             cwe="CWE-1321",
                         ))
                         break

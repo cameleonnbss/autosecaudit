@@ -62,7 +62,7 @@ class MassAssignmentModule(BaseModule):
                             description=f"Endpoint accepted unexpected property '{prop_name}={props[prop_name]}'.",
                             module=self.name,
                             evidence=f"Payload: {payload} -> HTTP {status}",
-                            remediation="Use allowlists for mass-assignmentable fields.",
+                            recommendation="Use allowlists for mass-assignmentable fields.",
                             cwe="CWE-915",
                         ))
                         break

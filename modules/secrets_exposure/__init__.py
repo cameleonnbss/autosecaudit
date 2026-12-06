@@ -91,6 +91,6 @@ class SecretsExposureModule(BaseModule):
                     description=f"Found what appears to be a {name} in the response.",
                     module=self.name,
                     evidence=f"Pattern matched: {match[:40]}...",
-                    remediation="Remove secrets from client-facing code.",
+                    recommendation="Remove secrets from client-facing code.",
                     cwe="CWE-798",
                 ))

@@ -88,6 +88,70 @@ from modules.authorization import (
     OwnershipVerifier, generate_token, normalize_target,
     verification_instructions,
 )
+from modules.coop_coep import CoopCoepModule
+from modules.csp_quality import CspQualityModule
+from modules.cache_control import CacheControlModule
+from modules.security_txt import SecurityTxtModule
+from modules.well_known import WellKnownModule
+from modules.source_maps import SourceMapsModule
+from modules.dns_security import DnsSecurityModule
+from modules.transport_policy import TransportPolicyModule
+from modules.webdav import WebdavModule
+from modules.sri import SriModule
+from modules.mixed_content import MixedContentModule
+from modules.jsonp import JsonpModule
+from modules.crossdomain_policy import CrossdomainPolicyModule
+from modules.robots_disclosure import RobotsDisclosureModule
+from modules.third_party import ThirdPartyModule
+from modules.js_sinks import JsSinksModule
+from modules.html_comments import HtmlCommentsModule
+from modules.form_security import FormSecurityModule
+
+
+# Modules that share the standard (http, logger, target, config, discovery)
+# constructor and run through a single branch in Scanner._run_module.
+_SIMPLE_MODULES = {
+    "coop_coep": CoopCoepModule,
+    "csp_quality": CspQualityModule,
+    "cache_control": CacheControlModule,
+    "security_txt": SecurityTxtModule,
+    "well_known": WellKnownModule,
+    "source_maps": SourceMapsModule,
+    "dns_security": DnsSecurityModule,
+    "transport_policy": TransportPolicyModule,
+    "webdav": WebdavModule,
+    "sri": SriModule,
+    "mixed_content": MixedContentModule,
+    "jsonp": JsonpModule,
+    "crossdomain_policy": CrossdomainPolicyModule,
+    "robots_disclosure": RobotsDisclosureModule,
+    "third_party": ThirdPartyModule,
+    "js_sinks": JsSinksModule,
+    "html_comments": HtmlCommentsModule,
+    "form_security": FormSecurityModule,
+}
+
+# Relative value of each passive module in the attack queue (0-1).
+_NEW_MODULE_SURFACE = {
+    "coop_coep": 0.8,
+    "csp_quality": 0.85,
+    "cache_control": 0.6,
+    "security_txt": 0.4,
+    "well_known": 0.4,
+    "source_maps": 0.5,
+    "dns_security": 0.5,
+    "transport_policy": 0.9,
+    "webdav": 0.4,
+    "sri": 0.6,
+    "mixed_content": 0.7,
+    "jsonp": 0.4,
+    "crossdomain_policy": 0.5,
+    "robots_disclosure": 0.4,
+    "third_party": 0.5,
+    "js_sinks": 0.5,
+    "html_comments": 0.5,
+    "form_security": 0.6,
+}
 
 
 # (module_key, class, requires_discovery, is_infra_only)
@@ -400,6 +464,12 @@ class Scanner:
     def _run_module(self, key: str, modules: dict) -> None:
         """Instantiate and run one detection module by key."""
         target = self.cfg.target_url
+        simple = _SIMPLE_MODULES.get(key)
+        if simple is not None:
+            self.findings.extend(simple(
+                self.http, self.logger, target, self.cfg,
+                discovery=self.discovery).scan())
+            return
         if key in ("headers", "tls"):
             self.findings.extend(HeadersTlsModule(
                 self.http, self.logger, target, self.cfg).scan())
@@ -565,6 +635,8 @@ class Scanner:
 
     def _surface_for(self, key: str) -> float:
         """How much attack surface the graph gives this module (0-1)."""
+        if key in _NEW_MODULE_SURFACE:
+            return _NEW_MODULE_SURFACE[key]
         g = self.graph
         base = 0.25
         if key in ("access_control", "api"):

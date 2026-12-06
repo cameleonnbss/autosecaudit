@@ -61,7 +61,7 @@ class InfoDisclosureModule(BaseModule):
                         endpoint=base + path,
                         description="Error response contains a stack trace.",
                         module=self.name,
-                        remediation="Use generic error pages in production.",
+                        recommendation="Use generic error pages in production.",
                         cwe="CWE-209",
                     ))
 
@@ -74,7 +74,7 @@ class InfoDisclosureModule(BaseModule):
                         endpoint=base + path,
                         description="Response contains internal server file paths.",
                         module=self.name,
-                        remediation="Remove internal paths from error messages.",
+                        recommendation="Remove internal paths from error messages.",
                         cwe="CWE-200",
                     ))
             except Exception:
@@ -95,7 +95,7 @@ class InfoDisclosureModule(BaseModule):
                             endpoint=base + dep,
                             description=f"Debug/monitoring endpoint {dep} is accessible.",
                             module=self.name,
-                            remediation="Restrict debug endpoints to internal networks.",
+                            recommendation="Restrict debug endpoints to internal networks.",
                             cwe="CWE-215",
                         ))
             except Exception:

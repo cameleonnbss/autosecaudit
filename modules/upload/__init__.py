@@ -58,7 +58,7 @@ class UploadModule(BaseModule):
                             endpoint=url,
                             description=f"Upload directory {path} has directory listing enabled.",
                             module=self.name,
-                            remediation="Disable directory listing.",
+                            recommendation="Disable directory listing.",
                             cwe="CWE-548",
                         ))
 
@@ -72,7 +72,7 @@ class UploadModule(BaseModule):
                                 endpoint=url,
                                 description=f"Found reference to '{ext}' files in upload directory.",
                                 module=self.name,
-                                remediation="Restrict allowed upload extensions.",
+                                recommendation="Restrict allowed upload extensions.",
                                 cwe="CWE-434",
                             ))
                             break

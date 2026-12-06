@@ -72,6 +72,25 @@ modules:
   http_methods: true         # Dangerous HTTP methods (TRACE, PUT, DELETE)
   mass_assignment: false     # Mass assignment in API endpoints
   ddos_protection: true      # DDoS resilience assessment (non-destructive)
+  # --- Passive policy / supply-chain modules ---
+  coop_coep: true            # COOP / COEP / CORP isolation headers
+  csp_quality: true          # CSP directive quality (unsafe-inline, wildcards...)
+  cache_control: true        # Cache-Control on HTML/sensitive pages
+  security_txt: true         # RFC 9116 security.txt
+  well_known: true           # .well-known inventory (OIDC, assetlinks, ...)
+  source_maps: true          # Exposed JavaScript source maps
+  dns_security: true         # DNSSEC, CAA, MTA-STS, TLS-RPT
+  transport_policy: true     # HSTS preload, HTTP->HTTPS, Alt-Svc h3
+  webdav: true               # WebDAV exposure (OPTIONS/PROPFIND, read-only)
+  sri: true                  # Subresource Integrity on cross-origin assets
+  mixed_content: true        # HTTP resources on HTTPS pages
+  jsonp: true                # JSONP callback reflection
+  crossdomain_policy: true   # Legacy crossdomain.xml / clientaccesspolicy.xml
+  robots_disclosure: true    # Sensitive paths disclosed in robots.txt
+  third_party: true          # Third-party script/iframe inventory
+  js_sinks: true             # Dangerous JS sinks (DOM-XSS review signal)
+  html_comments: true        # Secrets/TODOs in HTML comments (masked)
+  form_security: true        # Form transport / password-field checks
 
 safety:
   authorized_only: true

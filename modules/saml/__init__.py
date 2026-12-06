@@ -52,7 +52,7 @@ class SAMModule(BaseModule):
                             endpoint=base + path,
                             description="SAML metadata is publicly accessible.",
                             module=self.name,
-                            remediation="Restrict SAML metadata access to trusted partners.",
+                            recommendation="Restrict SAML metadata access to trusted partners.",
                             cwe="CWE-200",
                         ))
 
@@ -65,7 +65,7 @@ class SAMModule(BaseModule):
                             endpoint=base + path,
                             description="SimpleSAMLphp is detected with default configuration.",
                             module=self.name,
-                            remediation="Review SimpleSAMLphp configuration; restrict admin access.",
+                            recommendation="Review SimpleSAMLphp configuration; restrict admin access.",
                             cwe="CWE-16",
                         ))
             except Exception:
