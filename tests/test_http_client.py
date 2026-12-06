@@ -48,6 +48,28 @@ class TestHttpClient(unittest.TestCase):
         self.assertEqual(mock_session.request.call_count, 1)
 
 
+class TestHttpClientAuth(unittest.TestCase):
+    def test_parse_cookie_header(self):
+        cookies = HttpClient.parse_cookie_header("session=abc; theme=dark; bad")
+        self.assertEqual(cookies, {"session": "abc", "theme": "dark"})
+
+    @patch("modules.http_client.requests.Session")
+    def test_basic_auth_is_applied(self, mock_session_cls):
+        mock_session = MagicMock()
+        mock_session_cls.return_value = mock_session
+        client = HttpClient(timeout=1, rate_limit=100,
+                            auth_username="user", auth_password="pass")
+        self.assertEqual(client._session.auth, ("user", "pass"))
+
+    @patch("modules.http_client.requests.Session")
+    def test_cookie_is_applied(self, mock_session_cls):
+        mock_session = MagicMock()
+        mock_session_cls.return_value = mock_session
+        HttpClient(timeout=1, rate_limit=100, auth_cookie="session=abc; theme=dark")
+        mock_session.cookies.update.assert_called_once_with(
+            {"session": "abc", "theme": "dark"})
+
+
 class TestHttpResponse(unittest.TestCase):
     def test_header_case_insensitive(self):
         r = HttpResponse(

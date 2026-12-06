@@ -12,6 +12,10 @@ detailed report (HTML, JSON, Markdown) at the end.
 > you own or for which you have explicit written authorization to test. Every
 > scan needs a **signed authorization record for that exact host** — there is no
 > flag that bypasses it (see [Authorization model](#authorization-model)).
+>
+> **Legal:** the author and contributors accept no liability for misuse. All
+> responsibility rests with the person running the tool — see
+> [DISCLAIMER.md](DISCLAIMER.md). Unauthorized access is a criminal offence.
 
 ## Quick start
 
@@ -55,6 +59,12 @@ falls back to `python`).
   `authorizations/audit.log` (HMAC-signed JSONL)
 - **Optional proof of control** — DNS TXT or `/.well-known/` challenge before a
   record is marked verified
+- **Proof-of-ownership gate** (`--require-proof`) — verifies control of the
+  target through a DNS TXT record or a `/.well-known` file before scanning
+- **Authenticated scans** — HTTP Basic auth and/or session cookie applied to
+  every request
+- **Flexible target input** — `https://example.com`, `example.com` or
+  `192.0.2.10:8443` are all accepted
 - **Modular architecture** — 24+ detection module families
 - **Site OSINT** — hosting provider, geolocation, ISP/ASN, registrar, domain age,
   expiration, nameservers, public emails (WHOIS/RDAP + mailto links on pages),
@@ -119,6 +129,39 @@ because their record is flagged local.
 
 Set `authorization.require_proof_of_control: true` in `config.yaml` to make
 proof of control mandatory for every host (recommended for teams).
+
+### Proof of ownership (second, independent gate)
+
+A hash of a local file proves nothing: anyone can hash any file. AutoSecAudit
+can additionally verify control over the target itself with read-only proofs:
+
+1. **DNS TXT** record on `_autosecaudit.<domain>` containing the token, or
+2. **HTTPS file** at `/.well-known/autosecaudit-verification.txt` on the
+   target origin containing the token (works for bare IPs too).
+
+```bash
+# 1. get a token and the exact DNS / file instructions
+py autosecaudit.py https://example.com --verify-ownership
+
+# 2. publish the token, then scan with ownership enforced
+py autosecaudit.py example.com --mode deep --require-proof \
+    --ownership-token autosecaudit-verify-....
+```
+
+`--authorize ... --proof` uses the same artefact, so a record that is already
+proof-verified satisfies `--require-proof` without republishing anything.
+Ownership is enforced by default in the shipped `config.yaml`
+(`safety.require_ownership_proof: true`); a failed verification aborts before
+any test is sent.
+
+### Authenticated scans
+
+`target.auth` is applied by the HTTP client to every request: `username` /
+`password` enable HTTP Basic auth, `cookie` seeds the session cookie jar (the
+client keeps cookies set by the login flow). The same values can be passed with
+`--username`, `--password` and `--cookie`, but the command line is visible in
+shell history, so `config.yaml` is preferred. Credentials are redacted from the
+scan log.
 
 ## Architecture
 
@@ -310,6 +353,10 @@ request and prints the `--authorize` command to run.
 target:
   url: "https://example.com"
   allowed_hosts: ["example.com", "www.example.com"]
+  auth:
+    username: ""          # HTTP Basic auth (optional)
+    password: ""
+    cookie: ""            # e.g. "session=abc; theme=dark"
 
 scan:
   mode: standard
@@ -327,6 +374,8 @@ safety:
   authorized_only: true
   destructive_tests: false
   brute_force: false
+  require_ownership_proof: true
+  ownership_token: ""
 ```
 
 **Destructive options are disabled by default and cannot be toggled on accidentally.**

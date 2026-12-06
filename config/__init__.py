@@ -46,6 +46,8 @@ class ScanConfig:
     brute_force: bool = False
     data_modification: bool = False
     confirm_authorization: bool = True
+    require_ownership_proof: bool = False
+    ownership_token: str = ""
 
     output_dir: str = "reports"
     formats_html: bool = True
@@ -113,6 +115,9 @@ def load_config(path: str | None = None) -> ScanConfig:
     cfg.brute_force = _coerce_bool(safety.get("brute_force"), False)
     cfg.data_modification = _coerce_bool(safety.get("data_modification"), False)
     cfg.confirm_authorization = _coerce_bool(safety.get("confirm_authorization"), True)
+    cfg.require_ownership_proof = _coerce_bool(
+        safety.get("require_ownership_proof"), False)
+    cfg.ownership_token = str(safety.get("ownership_token", "") or "").strip()
 
     reporting = data.get("reporting", {}) or {}
     cfg.output_dir = str(reporting.get("output_dir", "reports"))

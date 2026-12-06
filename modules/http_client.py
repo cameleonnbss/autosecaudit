@@ -1,10 +1,13 @@
-"""HTTP client wrapper with rate limiting, retry, caching and scope enforcement.
+"""HTTP client wrapper with rate limiting, retry, caching, auth and scope.
 
 All scanner modules use :class:`HttpClient`, so this is also the single choke
 point where the authorization scope is enforced: a request (or a redirect hop)
 aimed at a host outside the authorized scope is refused before it leaves the
 process, and private / loopback / link-local destinations are refused unless the
 target itself is a declared local lab.
+
+Authenticated scans are supported through HTTP Basic auth and/or a session
+cookie, both applied to every request the client sends.
 """
 from __future__ import annotations
 
@@ -49,6 +52,8 @@ class HttpClient:
     def __init__(self, timeout: int = 10, rate_limit: int = 2,
                  retries: int = 2, cache: bool = True,
                  user_agent: str = "AutoSecAudit/2.0 (+authorized-testing)",
+                 auth_username: str = "", auth_password: str = "",
+                 auth_cookie: str = "",
                  scope: Optional[Scope] = None,
                  allow_private: Optional[bool] = None):
         self.timeout = timeout
@@ -75,6 +80,12 @@ class HttpClient:
             "User-Agent": user_agent,
             "Accept": "*/*",
         })
+        # Authenticated scans: HTTP Basic auth and/or a session cookie.
+        if auth_username:
+            self._session.auth = (auth_username, auth_password)
+        cookies = self.parse_cookie_header(auth_cookie)
+        if cookies:
+            self._session.cookies.update(cookies)
         retry = Retry(
             total=self.retries,
             backoff_factor=0.5,
@@ -84,6 +95,16 @@ class HttpClient:
         adapter = HTTPAdapter(max_retries=retry, pool_connections=10, pool_maxsize=10)
         self._session.mount("http://", adapter)
         self._session.mount("https://", adapter)
+
+    @staticmethod
+    def parse_cookie_header(value: str) -> Dict[str, str]:
+        """Parse a ``a=1; b=2`` cookie string into session cookie values."""
+        cookies: Dict[str, str] = {}
+        for part in (value or "").split(";"):
+            name, sep, val = part.partition("=")
+            if sep and name.strip():
+                cookies[name.strip()] = val.strip()
+        return cookies
 
     # ------------------------------------------------------------------ guard
     def _refuse(self, url: str, reason: str) -> None:

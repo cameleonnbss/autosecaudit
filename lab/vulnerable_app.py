@@ -11,7 +11,8 @@ Run:
     # then, in another terminal:
     python3 autosecaudit.py --authorize http://127.0.0.1:8081 \
         --operator "me" --attest "This is my local lab, I own it"
-    python3 autosecaudit.py http://127.0.0.1:8081 --mode standard --yes
+    python3 autosecaudit.py http://127.0.0.1:8081 --mode standard --yes \
+        --require-proof --ownership-token autosecaudit-verify-lab-local-0001
 
 Never deploy this file anywhere reachable.
 """
@@ -23,6 +24,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 HOST, PORT = "127.0.0.1", 8081
+# Published at /.well-known/autosecaudit-verification.txt so the lab can
+# also exercise the proof-of-ownership gate.
+OWNERSHIP_TOKEN = "autosecaudit-verify-lab-local-0001"
 
 USERS = {
     1: {"id": 1, "name": "Alice Martin", "email": "alice@lab.test",
@@ -100,6 +104,9 @@ class Handler(BaseHTTPRequestHandler):
                             "<p>Users: 4 — Export CSV</p></body></html>")
         elif path == "/login":
             self._send(200, LOGIN)
+        elif path == "/.well-known/autosecaudit-verification.txt":
+            # proof-of-ownership artefact (read-only, like the real gate)
+            self._send(200, OWNERSHIP_TOKEN, "text/plain")
         elif path == "/robots.txt":
             self._send(200, "User-agent: *\nDisallow: /admin\n"
                             "Disallow: /api/\n", "text/plain")

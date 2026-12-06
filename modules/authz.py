@@ -54,7 +54,9 @@ DEFAULT_TTL_DAYS = 30
 MAX_TTL_DAYS = 365
 
 _TXT_PREFIX = "_autosecaudit"
-_WELL_KNOWN = "/.well-known/autosecaudit-{token}.txt"
+# Shared with modules/authorization.py so a single published artefact proves
+# control for both the record challenge and the --require-proof gate.
+_WELL_KNOWN = "/.well-known/autosecaudit-verification.txt"
 
 
 class AuthorizationError(RuntimeError):
@@ -454,8 +456,8 @@ def create_challenge(target: str) -> Tuple[str, str]:
         f"Prove control of {host} with ONE of:\n"
         f"  DNS : create a TXT record named {_TXT_PREFIX}.{host} "
         f"with the value {token}\n"
-        f"  HTTP: publish {_WELL_KNOWN.format(token=token)} on https://{host} "
-        f"containing exactly {token}\n"
+        f"  HTTP: publish {_WELL_KNOWN} on the target origin containing "
+        f"exactly {token}\n"
         f"Then run: python3 autosecaudit.py --authorize https://{host} "
         f"--verify-control {token}"
     )
@@ -472,11 +474,17 @@ def verify_control(target: str, token: str, method: str = "auto") -> bool:
     if not record.token_hash or not hmac.compare_digest(record.token_hash, digest):
         raise AuthorizationError("Challenge token does not match the record.")
 
-    ok = False
-    if method in ("auto", "dns"):
-        ok = ok or _check_dns_txt(host, token)
-    if method in ("auto", "http") and not ok:
-        ok = _check_well_known(host, token)
+    # Delegated to modules.authorization so the record challenge and the
+    # --require-proof gate verify the exact same public artefact.
+    try:
+        from modules.authorization import OwnershipVerifier
+    except ImportError:  # pragma: no cover - module is part of the package
+        return False
+    result = OwnershipVerifier(
+        target, token,
+        check_dns=method in ("auto", "dns"),
+    ).verify()
+    ok = result.verified
 
     if ok:
         record.verified_at = _iso(utcnow())
@@ -486,38 +494,6 @@ def verify_control(target: str, token: str, method: str = "auto") -> bool:
             handle.write(record.to_json() + "\n")
         _audit("verify-control", host=host, method=method)
     return ok
-
-
-def _check_dns_txt(host: str, token: str) -> bool:
-    try:
-        import dns.resolver  # type: ignore
-    except ImportError:  # pragma: no cover - dnspython is in requirements
-        return False
-    try:
-        answers = dns.resolver.resolve(f"{_TXT_PREFIX}.{host}", "TXT", lifetime=5)
-    except Exception:
-        return False
-    for answer in answers:
-        value = b"".join(answer.strings).decode("utf-8", "ignore").strip()
-        if hmac.compare_digest(value, token):
-            return True
-    return False
-
-
-def _check_well_known(host: str, token: str) -> bool:
-    try:
-        import requests
-    except ImportError:  # pragma: no cover
-        return False
-    scheme = "http" if is_local_host(host) else "https"
-    url = f"{scheme}://{host}{_WELL_KNOWN.format(token=token)}"
-    try:
-        resp = requests.get(url, timeout=8, allow_redirects=False)
-    except requests.RequestException:
-        return False
-    if resp.status_code != 200:
-        return False
-    return hmac.compare_digest(resp.text.strip(), token)
 
 
 # ------------------------------------------------------------------------- scope

@@ -30,6 +30,10 @@ if _HERE not in sys.path:
 from config import load_config, resolve_modules_for_mode, ScanConfig
 from modules import authz
 from modules.authz import normalize_host
+from modules.authorization import (
+    OwnershipVerifier, generate_token, normalize_target,
+    verification_instructions,
+)
 from modules.http_client import HttpClient
 from modules.logger import ScanLogger
 from modules.ui import (
@@ -123,6 +127,9 @@ class Scanner:
             rate_limit=cfg.rate_limit,
             retries=cfg.retries,
             cache=cfg.cache,
+            auth_username=cfg.auth_username,
+            auth_password=cfg.auth_password,
+            auth_cookie=cfg.auth_cookie,
         )
         self.logger = ScanLogger()
         self.findings: List[Finding] = []
@@ -173,6 +180,7 @@ class Scanner:
 
         print()
         warn("AUTHORIZED TEST ONLY")
+        print("Unauthorized use is illegal - see DISCLAIMER.md.")
         print(f"  Operator    : {record.operator}")
         if record.engagement:
             print(f"  Engagement  : {record.engagement}")
@@ -244,6 +252,38 @@ class Scanner:
     def _is_explicitly_in_scope(self) -> bool:
         host = normalize_host(self.cfg.target_url)
         return self.scope.allows(host) if self.scope else False
+
+    def verify_ownership(self, token: str = "") -> bool:
+        """Refuse to scan unless control of the target is proven.
+
+        Accepts a token published as a DNS TXT record
+        (``_autosecaudit.<domain>``) or at
+        ``/.well-known/autosecaudit-verification.txt`` on the target origin.
+        A record already proof-verified through ``--authorize ... --proof``
+        is accepted without republishing anything.
+        """
+        if self.record is not None and self.record.verified:
+            info("Ownership already verified in the authorization record "
+                 f"({self.record.verified_at}).")
+            return True
+        verifier = OwnershipVerifier(
+            self.cfg.target_url, token, timeout=self.cfg.timeout,
+            logger=self.logger,
+        )
+        result = verifier.verify()
+        if result.verified:
+            info(f"Ownership verified via {result.method}: {result.detail}")
+            self.logger.logger.info(
+                f"ownership verified method={result.method} "
+                f"target={self.cfg.target_url}")
+            return True
+        error("Ownership verification FAILED - no scan will be performed.")
+        if result.detail:
+            warn(result.detail)
+        print(verification_instructions(self.cfg.target_url, token))
+        self.logger.logger.warning(
+            f"ownership verification failed: {result.detail}")
+        return False
 
     def run(self) -> None:
         """Run the adaptive attack-engine scan."""
@@ -832,21 +872,29 @@ Authorization (required, per host, signed and expiring):
   --revoke URL         Delete the record for a target
 
 Scanning:
-  URL              Target URL or IP (e.g. https://example.com)
+  URL|HOST|IP      Target (https://example.com, example.com, 192.0.2.10:8443)
   --mode MODE      Scan mode: quick, standard, deep, infrastructure, full
   --yes            Skip the interactive YES reconfirmation (the signed record
                    is still mandatory; there is no way to bypass it)
   --exploit        Auto-exploit: confirm each HIGH/CRITICAL finding with a safe PoC
   --aggressive     Explicit opt-in required for credential tests / load probes
   --brute-force    Controlled, rate-limited password test (needs --aggressive)
+  --verify-ownership   Print an ownership token and where to publish it
+  --require-proof      Abort unless ownership is proven before scanning
+  --ownership-token T  Token published on the target (DNS TXT or well-known)
+  --username USER      HTTP Basic auth username (authenticated scans)
+  --password PASS      HTTP Basic auth password (prefer config.yaml)
+  --cookie STR         Session cookie, e.g. "session=abc" (prefer config.yaml)
   --no-menu        Skip the interactive post-scan action menu (non-TTY friendly)
   --help, -h       Show this help message
 
 Examples:
   py autosecaudit.py --authorize https://staging.example.com --operator "Cam" \\
       --attest "I own staging.example.com and authorize this assessment"
-  py autosecaudit.py https://staging.example.com --mode standard --yes
-  py autosecaudit.py https://staging.example.com --mode deep --exploit --yes
+  py autosecaudit.py staging.example.com --verify-ownership
+  py autosecaudit.py staging.example.com --mode standard --yes
+  py autosecaudit.py staging.example.com --require-proof \\
+      --ownership-token autosecaudit-verify-... --yes
   py autosecaudit.py --authz-list
 
 Note: You MUST own the target or hold explicit written permission to test it.
@@ -854,11 +902,12 @@ Note: You MUST own the target or hold explicit written permission to test it.
 
 
 def _opt(argv: list, name: str, default: str = "") -> str:
-    """Value following ``name`` on the command line, or ``default``."""
-    if name in argv:
-        idx = argv.index(name)
-        if idx + 1 < len(argv) and not argv[idx + 1].startswith("--"):
-            return argv[idx + 1]
+    """Value of ``--flag value`` or ``--flag=value`` (``default`` if absent)."""
+    for i, arg in enumerate(argv):
+        if arg == name and i + 1 < len(argv) and not argv[i + 1].startswith("--"):
+            return argv[i + 1]
+        if arg.startswith(name + "="):
+            return arg.split("=", 1)[1].strip()
     return default
 
 
@@ -866,7 +915,8 @@ def _positionals(argv: list) -> list:
     """Positional arguments, skipping values that belong to known flags."""
     valued = {"--mode", "--operator", "--engagement", "--attest",
               "--ttl-days", "--scope", "--authorize", "--revoke",
-              "--verify-control"}
+              "--verify-control", "--ownership-token", "--username",
+              "--password", "--cookie"}
     out: list = []
     i = 0
     while i < len(argv):
@@ -999,6 +1049,21 @@ def main(argv: list | None = None) -> int:
     exploit_enabled = "--exploit" in argv
     brute_force_enabled = "--brute-force" in argv
     aggressive = "--aggressive" in argv
+    verify_ownership_flag = "--verify-ownership" in argv
+    require_proof_flag = "--require-proof" in argv
+    ownership_token = _opt(argv, "--ownership-token")
+    cli_username = _opt(argv, "--username")
+    cli_password = _opt(argv, "--password")
+    cli_cookie = _opt(argv, "--cookie")
+    if cli_username:
+        cfg.auth_username = cli_username
+    if cli_password:
+        cfg.auth_password = cli_password
+    if cli_cookie:
+        cfg.auth_cookie = cli_cookie
+    if cli_password or cli_cookie:
+        warn("Credentials on the command line are visible in shell history; "
+             "prefer target.auth in config.yaml.")
     # post-scan interactive menu (default on for TTY; disable with --no-menu)
     cfg.interactive_menu = "--no-menu" not in argv
     positionals = _positionals(argv)
@@ -1009,7 +1074,7 @@ def main(argv: list | None = None) -> int:
 
     # allow CLI args: autosecaudit.py <target> [--mode X] [--yes]
     if positionals:
-        cfg.target_url = positionals[0]
+        cfg.target_url = normalize_target(positionals[0])
     if "--mode" in argv:
         idx = argv.index("--mode")
         if idx + 1 < len(argv):
@@ -1022,7 +1087,27 @@ def main(argv: list | None = None) -> int:
         if not target:
             error("No target provided. Exiting.")
             return 1
-        cfg.target_url = target
+        cfg.target_url = normalize_target(target)
+
+    # proof-of-ownership helper: print setup steps, or verify one token
+    if verify_ownership_flag:
+        if not ownership_token:
+            token = generate_token()
+            print(verification_instructions(cfg.target_url, token))
+            info("Publish the token above, then re-run with "
+                 "--require-proof --ownership-token <token>.")
+            return 0
+        result = OwnershipVerifier(
+            cfg.target_url, ownership_token, timeout=cfg.timeout
+        ).verify()
+        if result.verified:
+            info(f"Ownership verified via {result.method}: {result.detail}")
+            return 0
+        error("Ownership verification failed.")
+        if result.detail:
+            warn(result.detail)
+        print(verification_instructions(cfg.target_url, ownership_token))
+        return 1
 
     # interactive mode selection if running interactively
     if "--mode" not in argv:
@@ -1050,6 +1135,26 @@ def main(argv: list | None = None) -> int:
         return 1
     if not scanner.validate_scope():
         return 1
+
+    # proof-of-ownership gate (config flag or --require-proof). An
+    # authorization record already proof-verified satisfies it.
+    token = ownership_token or cfg.ownership_token
+    require_proof = require_proof_flag or cfg.require_ownership_proof
+    record_verified = bool(scanner.record and scanner.record.verified)
+    if require_proof and not token and not record_verified:
+        if sys.stdin.isatty() and not skip_prompt:
+            print()
+            info("This target requires proof of ownership.")
+            token = prompt("Ownership verification token:").strip()
+    if (require_proof or token) and not record_verified:
+        if not token:
+            error("Ownership proof is required but no token is configured.")
+            info("Run: python3 autosecaudit.py <target> --verify-ownership")
+            info("Or verify it once with: --authorize <target> --proof")
+            return 1
+        if not scanner.verify_ownership(token):
+            return 1
+
     if aggressive:
         warn("AGGRESSIVE mode enabled — credential tests and load probes "
              "are logged in the audit trail.")

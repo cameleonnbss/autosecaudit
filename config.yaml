@@ -84,6 +84,11 @@ safety:
   brute_force: false
   data_modification: false
   confirm_authorization: true
+  # Proof of ownership: publish a token produced by --verify-ownership at
+  #   https://<target>/.well-known/autosecaudit-verification.txt
+  # or as a DNS TXT record on _autosecaudit.<domain>.
+  require_ownership_proof: true
+  ownership_token: ""
 
 reporting:
   output_dir: "reports"
