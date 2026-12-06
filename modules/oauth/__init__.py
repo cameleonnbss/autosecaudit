@@ -50,7 +50,7 @@ class OAuthModule(BaseModule):
                         endpoint=base + "/.well-known/openid-configuration",
                         description="OpenID configuration exposes a registration endpoint.",
                         module=self.name,
-                        remediation="Disable dynamic registration or require admin approval.",
+                        recommendation="Disable dynamic registration or require admin approval.",
                         cwe="CWE-601",
                     ))
         except Exception:
@@ -78,7 +78,7 @@ class OAuthModule(BaseModule):
                             endpoint=base + path,
                             description="OAuth authorization endpoint does not use a state parameter.",
                             module=self.name,
-                            remediation="Always use a cryptographically random state parameter.",
+                            recommendation="Always use a cryptographically random state parameter.",
                             cwe="CWE-352",
                         ))
 
@@ -91,7 +91,7 @@ class OAuthModule(BaseModule):
                             endpoint=base + path,
                             description="OAuth authorization endpoint does not use PKCE.",
                             module=self.name,
-                            remediation="Implement PKCE (RFC 7636) for all OAuth flows.",
+                            recommendation="Implement PKCE (RFC 7636) for all OAuth flows.",
                             cwe="CWE-345",
                         ))
             except Exception:

@@ -67,7 +67,7 @@ class CORSModule(BaseModule):
                             endpoint=ep,
                             description="Access-Control-Allow-Origin is '*' with Access-Control-Allow-Credentials: true.",
                             module=self.name,
-                            remediation="Remove wildcard; echo back only trusted origins.",
+                            recommendation="Remove wildcard; echo back only trusted origins.",
                             cwe="CWE-942",
                         ))
                         break
@@ -82,7 +82,7 @@ class CORSModule(BaseModule):
                             endpoint=ep,
                             description=f"Server reflects attacker-controlled Origin '{origin}' in Access-Control-Allow-Origin.",
                             module=self.name,
-                            remediation="Validate Origin against a strict allowlist.",
+                            recommendation="Validate Origin against a strict allowlist.",
                             cwe="CWE-942",
                         ))
                         break
@@ -96,7 +96,7 @@ class CORSModule(BaseModule):
                             endpoint=ep,
                             description="Server accepts 'null' as a valid Origin.",
                             module=self.name,
-                            remediation="Reject 'null' origin; only allow trusted domains.",
+                            recommendation="Reject 'null' origin; only allow trusted domains.",
                             cwe="CWE-942",
                         ))
                         break

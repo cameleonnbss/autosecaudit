@@ -65,7 +65,7 @@ falls back to `python`).
   every request
 - **Flexible target input** — `https://example.com`, `example.com` or
   `192.0.2.10:8443` are all accepted
-- **Modular architecture** — 24+ detection module families
+- **Modular architecture** — 60+ detection modules
 - **Site OSINT** — hosting provider, geolocation, ISP/ASN, registrar, domain age,
   expiration, nameservers, public emails (WHOIS/RDAP + mailto links on pages),
   **SPF/DKIM/DMARC/MX/CAA DNS records**, reverse DNS, first archived snapshot,
@@ -439,6 +439,26 @@ safety:
 - Missing security headers on every alive subdomain
 - CNAME subdomain takeover fingerprints
 - Results wired into the attack graph and the HTML/JSON/Markdown reports
+
+### Modern web policy & supply chain (passive)
+- COOP / COEP / CORP cross-origin isolation headers
+- CSP quality: `unsafe-inline`, `unsafe-eval`, wildcard sources, missing directives
+- `Cache-Control` on HTML and sensitive pages
+- `security.txt` (RFC 9116): presence, `Contact`, `Expires`
+- `.well-known` inventory (OIDC, assetlinks, apple-app-site-association, change-password)
+- Exposed JavaScript source maps
+- DNSSEC, CAA, MTA-STS and TLS-RPT
+- HSTS preload readiness, HTTP to HTTPS redirect, `Alt-Svc` h3
+- WebDAV exposure (`OPTIONS` / `PROPFIND`, read-only)
+- Subresource Integrity on cross-origin scripts and stylesheets
+- Mixed content on HTTPS pages
+- JSONP callback reflection
+- Legacy `crossdomain.xml` / `clientaccesspolicy.xml`
+- Sensitive paths disclosed in `robots.txt`
+- Third-party script / iframe inventory
+- Dangerous JavaScript sinks (DOM-XSS review signal)
+- Secrets and TODOs in HTML comments (values masked)
+- Form security: GET password forms, HTTP actions, password autocomplete
 
 ### CVE
 - Correlation against a built-in KB (Log4Shell, Spring4Shell, Struts, Joomla, etc.)

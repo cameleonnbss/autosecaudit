@@ -55,7 +55,7 @@ class DeserializationModule(BaseModule):
                             description=f"Cookie '{name}' contains data matching the {fmt} serialization format.",
                             module=self.name,
                             evidence=f"Cookie '{name}' matches {fmt} serialization signature.",
-                            remediation="Avoid deserializing untrusted data. Use safe formats like JSON.",
+                            recommendation="Avoid deserializing untrusted data. Use safe formats like JSON.",
                             cwe="CWE-502",
                         ))
                         break

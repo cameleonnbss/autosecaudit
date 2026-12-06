@@ -72,7 +72,7 @@ class RaceConditionModule(BaseModule):
                         description=f"Concurrent requests returned different HTTP status codes: {status_codes}.",
                         module=self.name,
                         evidence=f"Status codes observed: {status_codes}",
-                        remediation="Use proper locking/serialization for state-changing operations.",
+                        recommendation="Use proper locking/serialization for state-changing operations.",
                         cwe="CWE-362",
                     ))
             except Exception:

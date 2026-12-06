@@ -66,7 +66,7 @@ class CacheModule(BaseModule):
                                     description=f"The header '{header_name}' is not keyed by the cache.",
                                     module=self.name,
                                     evidence=f"Poisoned value '{header_value}' persisted in cached response.",
-                                    remediation=f"Key the cache on '{header_name}' or strip it at the CDN.",
+                                    recommendation=f"Key the cache on '{header_name}' or strip it at the CDN.",
                                     cwe="CWE-525",
                                 ))
                                 break

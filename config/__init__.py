@@ -129,6 +129,17 @@ def load_config(path: str | None = None) -> ScanConfig:
     return cfg
 
 
+# Passive, read-only modules enabled on the broad web modes. Modes keep
+# their curated presets; these keys are added unless config.yaml disables them.
+PASSIVE_MODULES = (
+    "coop_coep", "csp_quality", "cache_control", "security_txt",
+    "well_known", "source_maps", "dns_security", "transport_policy",
+    "webdav", "sri", "mixed_content", "jsonp", "crossdomain_policy",
+    "robots_disclosure", "third_party", "js_sinks", "html_comments",
+    "form_security",
+)
+
+
 def resolve_modules_for_mode(cfg: ScanConfig) -> Dict[str, bool]:
     """Return the effective module map after applying the scan mode.
 
@@ -260,6 +271,9 @@ def resolve_modules_for_mode(cfg: ScanConfig) -> Dict[str, bool]:
     }
     preset = mode_presets.get(cfg.mode, mode_presets["standard"])
     effective = dict(preset)
+    if cfg.mode in ("standard", "deep", "web", "full"):
+        for key in PASSIVE_MODULES:
+            effective.setdefault(key, True)
     # Config flags only *disable* preset-enabled modules (never enable
     # destructive ones) — safer default behavior.
     for key, value in cfg.modules.items():
