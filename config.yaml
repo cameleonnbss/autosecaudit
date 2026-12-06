@@ -73,6 +73,11 @@ modules:
   mass_assignment: false     # Mass assignment in API endpoints
   ddos_protection: true      # DDoS resilience assessment (non-destructive)
 
+authorization:
+  # Every scan requires a signed authorization record for the target host
+  # (create one with: python3 autosecaudit.py --authorize https://host).
+  require_proof_of_control: false   # true = require DNS TXT / well-known proof
+
 safety:
   authorized_only: true
   destructive_tests: false

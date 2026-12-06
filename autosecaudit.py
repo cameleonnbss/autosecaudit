@@ -19,7 +19,7 @@ import time
 import signal
 import threading
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 from urllib.parse import urlparse
 
 # allow running both as `python autosecaudit.py` and `python -m autosecaudit`
@@ -28,6 +28,8 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 from config import load_config, resolve_modules_for_mode, ScanConfig
+from modules import authz
+from modules.authz import normalize_host
 from modules.http_client import HttpClient
 from modules.logger import ScanLogger
 from modules.ui import (
@@ -113,6 +115,9 @@ class Scanner:
 
     def __init__(self, cfg: ScanConfig):
         self.cfg = cfg
+        self.record: Optional[authz.AuthorizationRecord] = None
+        self.scope = None
+        self.aggressive = False
         self.http = HttpClient(
             timeout=cfg.timeout,
             rate_limit=cfg.rate_limit,
@@ -133,36 +138,118 @@ class Scanner:
         self.dashboard = Dashboard()
 
     def confirm_authorization(self) -> bool:
-        """Refuse to scan without explicit user confirmation."""
+        """Load the signed authorization record; no record means no scan.
+
+        There is no flag that skips this check. ``--yes`` only silences the
+        interactive reconfirmation below, never the record requirement.
+        """
+        try:
+            record = authz.verify_record(
+                self.cfg.target_url,
+                require_proof=self.cfg.require_proof_of_control,
+            )
+        except authz.AuthorizationError as exc:
+            print()
+            error(str(exc))
+            print()
+            info("Authorization is per host and expires. Commands:")
+            info("  python3 autosecaudit.py --authorize https://example.com")
+            info("  python3 autosecaudit.py --authz-list")
+            info("  python3 autosecaudit.py --revoke https://example.com")
+            return False
+
+        self.record = record
+        self.scope = authz.scope_for(record)
+        self.http.scope = self.scope
+        self.http.allow_private = self.scope.local
+
+        info(f"Authorization: {record.summary()}")
+        if not record.verified and not record.local:
+            warn("Attestation only (not proof-verified). Re-run --authorize ... "
+                 "--proof for a DNS/well-known challenge.")
+
         if not self.cfg.confirm_authorization:
             return True
+
         print()
         warn("AUTHORIZED TEST ONLY")
-        print()
-        print("I confirm that I have explicit permission to test this target.")
-        answer = prompt("Type YES to continue:")
-        if answer.upper() != "YES":
-            error("Authorization not confirmed. Aborting.")
+        print(f"  Operator    : {record.operator}")
+        if record.engagement:
+            print(f"  Engagement  : {record.engagement}")
+        print(f"  Attestation : {record.statement}")
+        print(f"  Expires     : {record.expires_at}")
+        answer = prompt("Type YES to confirm this scope:")
+        if answer.strip().upper() != "YES":
+            error("Authorization not reconfirmed. Aborting.")
             return False
+        authz.log_scan_start(record, self.cfg.mode, self.aggressive)
         info("Authorization confirmed.")
         return True
 
+    def authorization_summary(self) -> dict:
+        """Authorization facts embedded in every generated report."""
+        rec = self.record
+        if rec is None:
+            return {}
+        return {
+            "host": rec.host,
+            "operator": rec.operator,
+            "engagement": rec.engagement,
+            "statement": rec.statement,
+            "created_at": rec.created_at,
+            "expires_at": rec.expires_at,
+            "verified": rec.verified,
+            "verified_at": rec.verified_at,
+            "method": rec.method,
+            "extra_hosts": rec.extra_hosts,
+            "fingerprint": rec.fingerprint(),
+            "signature": rec.signature,
+            "scope_guard_blocked": self.http.blocked_count,
+            "scope_guard_hosts": list(self.http.blocked_hosts),
+        }
+
+    def check_authorization(self) -> bool:
+        """Re-verify the record without prompting (used before menu actions)."""
+        try:
+            record = authz.verify_record(
+                self.cfg.target_url,
+                require_proof=self.cfg.require_proof_of_control,
+            )
+        except authz.AuthorizationError as exc:
+            error(str(exc))
+            return False
+        self.record = record
+        self.scope = authz.scope_for(record)
+        self.http.scope = self.scope
+        self.http.allow_private = self.scope.local
+        return True
+
     def validate_scope(self) -> bool:
-        """Ensure the target is reachable and in-scope."""
+        """Ensure an authorization scope is loaded and covers the target."""
         if not self.cfg.target_url:
             error("No target URL set.")
             return False
-        if self.cfg.authorized_only and not self._is_explicitly_in_scope():
-            warn("Target not in explicit allowed_hosts list.")
-            warn("Proceeding requires your explicit authorization (already confirmed).")
+        if self.scope is None:
+            error("No authorization scope loaded — refusing to scan.")
+            return False
+        host = normalize_host(self.cfg.target_url)
+        if not self.scope.allows(host):
+            error(f"Target '{host}' is outside the authorized scope "
+                  f"({self.scope!r}).")
+            return False
+        info(f"Scope locked to {self.scope.apex}"
+             + (" (+ subdomains)" if self.scope.allow_subdomains else ""))
         return True
 
     def _is_explicitly_in_scope(self) -> bool:
-        host = urlparse(self.cfg.target_url).hostname or ""
-        return host in self.cfg.allowed_hosts if self.cfg.allowed_hosts else True
+        host = normalize_host(self.cfg.target_url)
+        return self.scope.allows(host) if self.scope else False
 
     def run(self) -> None:
         """Run the adaptive attack-engine scan."""
+        if self.scope is None:
+            error("No authorization scope loaded — refusing to scan.")
+            return
         from modules.engine.graph import AttackGraph, classify_parameter
         from modules.engine.events import EventBus
         from modules.engine.rules import RulesEngine
@@ -674,6 +761,7 @@ class Scanner:
                 self.cfg.target_url, self.cfg.mode, duration,
                 self.findings, self.discovery, self.siteinfo, started_at, finished_at,
                 graph=self.graph, chains=self.chains,
+                authorization=self.authorization_summary(),
             )
             report_paths.append(path)
         if self.cfg.formats_json:
@@ -681,6 +769,7 @@ class Scanner:
                 self.cfg.target_url, self.cfg.mode, duration,
                 self.findings, self.discovery, self.siteinfo, started_at, finished_at,
                 graph=self.graph, chains=self.chains,
+                authorization=self.authorization_summary(),
             )
             report_paths.append(path)
         if self.cfg.formats_markdown:
@@ -688,12 +777,16 @@ class Scanner:
                 self.cfg.target_url, self.cfg.mode, duration,
                 self.findings, self.discovery, self.siteinfo, started_at, finished_at,
                 graph=self.graph, chains=self.chains,
+                authorization=self.authorization_summary(),
             )
             report_paths.append(path)
 
         # Print final summary with reports
         print_scan_complete(len(self.findings), duration, report_paths)
         info(f"Log: {self.logger.log_path}")
+        if self.http.blocked_count:
+            warn(f"Scope guard refused {self.http.blocked_count} request(s): "
+                 f"{', '.join(self.http.blocked_hosts[:5])}")
 
         # interactive post-scan menu (only when stdin is a real terminal)
         if self.cfg.interactive_menu and sys.stdin.isatty():
@@ -726,26 +819,164 @@ def interactive_select_mode() -> str:
 def _print_help() -> None:
     print("""Usage: py autosecaudit.py [URL] [OPTIONS]
 
-Options:
+Authorization (required, per host, signed and expiring):
+  --authorize URL      Create/renew the authorization record for a target
+  --operator NAME      Operator name stored in the record
+  --engagement REF     Contract / ticket / permission reference (optional)
+  --attest TEXT        Attestation: who owns the target or authorized the test
+  --ttl-days N         Record lifetime, 1-365 days (default 30)
+  --scope H1,H2        Extra exact hosts inside the same domain namespace
+  --proof              Start a proof-of-control challenge (DNS TXT / well-known)
+  --verify-control T   Verify a challenge token and mark the record verified
+  --authz-list         List stored authorization records
+  --revoke URL         Delete the record for a target
+
+Scanning:
   URL              Target URL or IP (e.g. https://example.com)
   --mode MODE      Scan mode: quick, standard, deep, infrastructure, full
-  --yes            Skip the interactive authorization prompt (use with caution)
+  --yes            Skip the interactive YES reconfirmation (the signed record
+                   is still mandatory; there is no way to bypass it)
   --exploit        Auto-exploit: confirm each HIGH/CRITICAL finding with a safe PoC
-  --brute-force    ALSO run a controlled, rate-limited password test on login forms
-                   (requires --exploit; capped at 100 attempts; authorized use only)
+  --aggressive     Explicit opt-in required for credential tests / load probes
+  --brute-force    Controlled, rate-limited password test (needs --aggressive)
   --no-menu        Skip the interactive post-scan action menu (non-TTY friendly)
   --help, -h       Show this help message
 
 Examples:
-  py autosecaudit.py                         interactive mode
-  py autosecaudit.py https://example.com      target given, pick mode interactively
-  py autosecaudit.py https://example.com --mode standard --yes
-  py autosecaudit.py https://example.com --mode deep --exploit --yes
-  py autosecaudit.py https://example.com --mode deep --exploit --brute-force --yes
-  run.bat                                     double-click on Windows
+  py autosecaudit.py --authorize https://staging.example.com --operator "Cam" \\
+      --attest "I own staging.example.com and authorize this assessment"
+  py autosecaudit.py https://staging.example.com --mode standard --yes
+  py autosecaudit.py https://staging.example.com --mode deep --exploit --yes
+  py autosecaudit.py --authz-list
 
-Note: You MUST have explicit permission to test any target.
+Note: You MUST own the target or hold explicit written permission to test it.
 """)
+
+
+def _opt(argv: list, name: str, default: str = "") -> str:
+    """Value following ``name`` on the command line, or ``default``."""
+    if name in argv:
+        idx = argv.index(name)
+        if idx + 1 < len(argv) and not argv[idx + 1].startswith("--"):
+            return argv[idx + 1]
+    return default
+
+
+def _positionals(argv: list) -> list:
+    """Positional arguments, skipping values that belong to known flags."""
+    valued = {"--mode", "--operator", "--engagement", "--attest",
+              "--ttl-days", "--scope", "--authorize", "--revoke",
+              "--verify-control"}
+    out: list = []
+    i = 0
+    while i < len(argv):
+        arg = argv[i]
+        if arg in valued:
+            i += 2
+            continue
+        if not arg.startswith("-"):
+            out.append(arg)
+        i += 1
+    return out
+
+
+def _handle_authz_cli(argv: list) -> Optional[int]:
+    """Handle --authorize / --revoke / --authz-list.
+
+    Returns an exit code when one of those commands ran, otherwise ``None``.
+    """
+    if "--authz-list" in argv:
+        records = authz.list_records()
+        if not records:
+            info("No authorization records stored.")
+            return 0
+        print()
+        for rec in records:
+            valid = rec.signature_valid() and not rec.expired()
+            print(f"  [{'VALID' if valid else 'INVALID'}] {rec.summary()}")
+            print(f"             {rec.statement}")
+        print()
+        return 0
+
+    if "--revoke" in argv:
+        target = _opt(argv, "--revoke")
+        if not target:
+            error("Usage: --revoke https://example.com")
+            return 1
+        authz.revoke(target, _opt(argv, "--operator"))
+        info(f"Authorization revoked for {normalize_host(target)}.")
+        return 0
+
+    if "--authorize" not in argv:
+        return None
+
+    target = _opt(argv, "--authorize")
+    if not target:
+        target = prompt("Target to authorize (URL or host):")
+    if not target:
+        error("No target provided.")
+        return 1
+
+    operator = _opt(argv, "--operator")
+    engagement = _opt(argv, "--engagement")
+    statement = _opt(argv, "--attest")
+    ttl = _opt(argv, "--ttl-days")
+    extra = [h for h in _opt(argv, "--scope").split(",") if h.strip()]
+
+    print()
+    warn("AUTHORIZATION RECORD")
+    print("  You are recording a declaration that you own the target or hold")
+    print("  written permission to test it. It is stored locally, signed with a")
+    print("  per-install key, and logged. Use --proof to prove domain control.")
+    print()
+    interactive = sys.stdin.isatty()
+    try:
+        if not operator:
+            if not interactive:
+                error("--operator is required in non-interactive mode.")
+                return 1
+            operator = prompt("Your name / operator:")
+        # engagement is optional: never block a scripted authorization on it
+        if not engagement and interactive:
+            engagement = prompt(
+                "Engagement or permission reference (optional):")
+        if not statement:
+            if not interactive:
+                error("--attest is required in non-interactive mode.")
+                return 1
+            statement = prompt(
+                "Attestation (who owns it / who authorized the test):")
+    except (EOFError, KeyboardInterrupt):
+        error("Authorization cancelled.")
+        return 1
+
+    try:
+        record = authz.authorize(
+            target, operator, statement,
+            engagement=engagement,
+            ttl_days=int(ttl) if ttl.isdigit() else authz.DEFAULT_TTL_DAYS,
+            extra_hosts=extra,
+        )
+    except authz.AuthorizationError as exc:
+        error(str(exc))
+        return 1
+
+    info(f"Authorization recorded: {record.summary()}")
+    info(f"Stored in {authz.record_path(record.host)}")
+
+    if "--proof" in argv:
+        token, instructions = authz.create_challenge(record.host)
+        print()
+        info("Proof-of-control challenge")
+        print(instructions)
+        supplied = _opt(argv, "--verify-control")
+        if supplied:
+            if authz.verify_control(record.host, supplied):
+                info("Control verified — record marked verified.")
+            else:
+                warn("Verification failed: token not found yet "
+                     "(DNS propagation can take a few minutes).")
+    return 0
 
 
 def main(argv: list | None = None) -> int:
@@ -757,19 +988,28 @@ def main(argv: list | None = None) -> int:
         _print_help()
         return 0
 
+    authz_exit = _handle_authz_cli(argv)
+    if authz_exit is not None:
+        return authz_exit
+
     cfg = load_config()
 
     # parse flags
-    skip_auth = "--yes" in argv
+    skip_prompt = "--yes" in argv
     exploit_enabled = "--exploit" in argv
     brute_force_enabled = "--brute-force" in argv
+    aggressive = "--aggressive" in argv
     # post-scan interactive menu (default on for TTY; disable with --no-menu)
     cfg.interactive_menu = "--no-menu" not in argv
-    argv_pos = [a for a in argv if not a.startswith("-")]  # positional args
+    positionals = _positionals(argv)
+
+    if brute_force_enabled and not aggressive:
+        error("--brute-force requires --aggressive (explicit, audited opt-in).")
+        return 1
 
     # allow CLI args: autosecaudit.py <target> [--mode X] [--yes]
-    if argv_pos:
-        cfg.target_url = argv_pos[0]
+    if positionals:
+        cfg.target_url = positionals[0]
     if "--mode" in argv:
         idx = argv.index("--mode")
         if idx + 1 < len(argv):
@@ -790,6 +1030,7 @@ def main(argv: list | None = None) -> int:
         cfg.mode = interactive_select_mode()
 
     scanner = Scanner(cfg)
+    scanner.aggressive = aggressive
 
     # enable siteinfo / exploit via flags (config flags can only disable)
     if exploit_enabled or brute_force_enabled:
@@ -799,19 +1040,19 @@ def main(argv: list | None = None) -> int:
             cfg.brute_force = True
             scanner.brute_force_enabled = True
 
-    # authorization check
-    if skip_auth:
-        info("Authorization flag --yes provided. Proceeding.")
-        warn("You confirmed you have explicit permission to test this target.")
-        if brute_force_enabled:
-            warn("BRUTE FORCE enabled — only for systems you own or are authorized to test.")
-    else:
-        if not scanner.confirm_authorization():
-            return 1
-        if brute_force_enabled:
-            warn("BRUTE FORCE enabled — only for systems you own or are authorized to test.")
+    # authorization check — a signed record is mandatory, --yes only skips
+    # the interactive reconfirmation
+    if skip_prompt:
+        cfg.confirm_authorization = False
+        info("--yes: interactive reconfirmation skipped; the signed "
+             "authorization record is still required.")
+    if not scanner.confirm_authorization():
+        return 1
     if not scanner.validate_scope():
         return 1
+    if aggressive:
+        warn("AGGRESSIVE mode enabled — credential tests and load probes "
+             "are logged in the audit trail.")
 
     try:
         scanner.run()

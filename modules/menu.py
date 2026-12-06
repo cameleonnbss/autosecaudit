@@ -135,6 +135,21 @@ class PostScanMenu:
     def _http(self):
         return self.scanner.http
 
+    def _authorized(self, action: str, aggressive: bool = False) -> bool:
+        """Refuse an attack action unless the target is still authorized.
+
+        The scan may have run on an authorized target, but a record can expire
+        or be revoked while the menu is open — re-check every time.
+        """
+        if not self.scanner.check_authorization():
+            warn(f"'{action}' refused: no valid authorization for this target.")
+            return False
+        if aggressive and not getattr(self.scanner, "aggressive", False):
+            warn(f"'{action}' requires --aggressive on the command line "
+                 "(explicit, audited opt-in).")
+            return False
+        return True
+
     # ------------------------------------------------------------- render
     def render(self) -> None:
         """Render the menu and handle the user's choice."""
@@ -227,6 +242,8 @@ class PostScanMenu:
     # ------------------------------------------------------ action handlers
     def _targeted_test(self) -> None:
         """Pick an endpoint and a vulnerability class, run a safe probe."""
+        if not self._authorized("targeted re-test"):
+            return
         findings = self._findings()
         endpoints = []
         for f in findings:
@@ -414,6 +431,8 @@ class PostScanMenu:
 
     def _exploit_pass(self) -> None:
         """Run the controlled exploitation pass on HIGH/CRITICAL findings."""
+        if not self._authorized("exploit pass"):
+            return
         self._show_ascii("sword")
         from modules.exploit import ExploitModule
         findings = [f for f in self._findings()
@@ -441,6 +460,8 @@ class PostScanMenu:
 
     def _ddos_assessment(self) -> None:
         """Run the non-destructive DDoS protection assessment."""
+        if not self._authorized("DDoS assessment", aggressive=True):
+            return
         self._show_ascii("shield")
         from modules.ddos import DdosProtectionModule
         info("Running DDoS protection assessment (non-destructive)...")
@@ -454,6 +475,8 @@ class PostScanMenu:
 
     def _credential_test(self) -> None:
         """Controlled credential test — opt-in, capped, rate-limited."""
+        if not self._authorized("credential test", aggressive=True):
+            return
         self._show_ascii("keys")
         info("Credential test requires --brute-force and explicit authorization.")
         confirm = input(_wrap("Type YES to run a capped credential test: ", "bold")).strip()
@@ -477,6 +500,8 @@ class PostScanMenu:
     # ------------------------------------------------ new attack actions
     def _full_assault(self) -> None:
         """Run every safe probe against every discovered endpoint."""
+        if not self._authorized("full assault", aggressive=True):
+            return
         self._show_ascii("skull")
         endpoints = []
         for f in self._findings():
@@ -543,6 +568,8 @@ class PostScanMenu:
     def _ssrf_test(self) -> None:
         """SSRF canary check: send a marker to an attacker-controlled URL
         parameter and see whether the server fetches it."""
+        if not self._authorized("SSRF canary check"):
+            return
         self._show_ascii("target")
         info("SSRF canary check (non-destructive).")
         canary = input(_wrap(
@@ -783,7 +810,14 @@ class PostScanMenu:
         if not target:
             warn("No target. Returning to menu.")
             return
-        self.running = False
         self.scanner.cfg.target_url = target
+        # a new target needs its own record: never inherit the old scope
+        if not self.scanner.confirm_authorization():
+            warn("New scan cancelled: authorize this target first "
+                 "(python3 autosecaudit.py --authorize URL).")
+            return
+        if not self.scanner.validate_scope():
+            return
+        self.running = False
         info(f"Starting new scan against {target}...")
         self.scanner.run()

@@ -41,6 +41,7 @@ class ScanConfig:
     modules: Dict[str, bool] = field(default_factory=dict)
 
     authorized_only: bool = True
+    require_proof_of_control: bool = False
     destructive_tests: bool = False
     brute_force: bool = False
     data_modification: bool = False
@@ -101,6 +102,10 @@ def load_config(path: str | None = None) -> ScanConfig:
     cfg.resume = _coerce_bool(scan.get("resume"), False)
 
     cfg.modules = {k: _coerce_bool(v, False) for k, v in (data.get("modules") or {}).items()}
+
+    authorization = data.get("authorization", {}) or {}
+    cfg.require_proof_of_control = _coerce_bool(
+        authorization.get("require_proof_of_control"), False)
 
     safety = data.get("safety", {}) or {}
     cfg.authorized_only = _coerce_bool(safety.get("authorized_only"), True)

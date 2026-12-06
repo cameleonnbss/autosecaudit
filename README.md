@@ -9,8 +9,9 @@ detailed report (HTML, JSON, Markdown) at the end.
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 > ⚠️ **Authorized testing only.** This tool is intended exclusively for systems
-> you own or for which you have explicit written authorization to test. The
-> tool refuses to scan without an explicit `YES` confirmation from the user.
+> you own or for which you have explicit written authorization to test. Every
+> scan needs a **signed authorization record for that exact host** — there is no
+> flag that bypasses it (see [Authorization model](#authorization-model)).
 
 ## Quick start
 
@@ -45,7 +46,15 @@ falls back to `python`).
 ## Features
 
 - **CLI interface** with interactive mode selection
-- **Authorization gate** — refuses to run without explicit `YES` confirmation
+- **Authorization gate** — signed, per-host, expiring attestation records;
+  no scan starts without one, and `--yes` never bypasses the record
+- **Scope enforcement in the HTTP client** — out-of-scope hosts, out-of-scope
+  redirect hops and private/link-local destinations are refused before any
+  packet leaves the machine
+- **Audit trail** — authorizations, revocations and scan starts are appended to
+  `authorizations/audit.log` (HMAC-signed JSONL)
+- **Optional proof of control** — DNS TXT or `/.well-known/` challenge before a
+  record is marked verified
 - **Modular architecture** — 24+ detection module families
 - **Site OSINT** — hosting provider, geolocation, ISP/ASN, registrar, domain age,
   expiration, nameservers, public emails (WHOIS/RDAP + mailto links on pages),
@@ -69,6 +78,48 @@ falls back to `python`).
 - **Rate limiting**, timeouts, retries, caching, deduplication
 - **Graceful CTRL+C** handling
 
+## Authorization model
+
+A scan is only allowed on a host that has an authorization record. The record
+holds the operator name, an optional engagement reference, the operator's own
+attestation, a creation date, an expiry date and the covered hosts. It is
+HMAC-SHA256 signed with a per-installation key
+(`authorizations/.secret.key`, mode `0600`), so hand-editing or copying a record
+from another machine invalidates it.
+
+```bash
+# 1. Record the authorization (30-day default, per host)
+python3 autosecaudit.py --authorize https://staging.example.com \
+    --operator "Cam" \
+    --engagement "TICKET-142" \
+    --attest "I own staging.example.com and authorize this assessment"
+
+# 2. Optional: prove control of the domain (DNS TXT or /.well-known/ token)
+python3 autosecaudit.py --authorize https://staging.example.com --proof
+python3 autosecaudit.py --authorize https://staging.example.com \
+    --verify-control asa-<token>
+
+# 3. Scan — the record is required, --yes only skips the YES prompt
+python3 autosecaudit.py https://staging.example.com --mode standard --yes
+
+# Inspect or revoke
+python3 autosecaudit.py --authz-list
+python3 autosecaudit.py --revoke https://staging.example.com
+```
+
+A record covers its apex host and that host's subdomains (never an unrelated
+domain). Extra hosts can be added with `--scope api.example.com,cdn.example.com`
+and must stay inside the same namespace.
+
+The HTTP client enforces the scope on every request **and on every redirect
+hop**: a redirect to another domain, and any destination resolving to a
+private, loopback or link-local address, is refused and reported
+(`[scope] refused …`). Local lab targets are the only exception, and only
+because their record is flagged local.
+
+Set `authorization.require_proof_of_control: true` in `config.yaml` to make
+proof of control mandatory for every host (recommended for teams).
+
 ## Architecture
 
 ```
@@ -77,6 +128,7 @@ autosecaudit/
 ├── config/
 │   └── __init__.py          # config loader (YAML -> ScanConfig)
 ├── modules/
+│   ├── authz.py             # signed authorization records, scope, audit
 │   ├── base.py              # abstract BaseModule
 │   ├── http_client.py       # rate-limited, retrying HTTP client
 │   ├── ui.py                # ANSI color console output
@@ -148,8 +200,10 @@ py wordlists/generate_wordlists.py
 # Confirm each HIGH/CRITICAL finding with a safe PoC
 py autosecaudit.py https://example.com --mode deep --exploit --yes
 
-# Also test login forms with a small wordlist (capped, rate-limited)
-py autosecaudit.py https://example.com --mode deep --exploit --brute-force --yes
+# Credential tests need the extra --aggressive opt-in (capped, rate-limited,
+# audited in authorizations/audit.log)
+py autosecaudit.py https://example.com --mode deep --exploit \
+    --brute-force --aggressive --yes
 ```
 
 The auto-exploitation pass re-executes a safe proof-of-concept for each
@@ -205,6 +259,9 @@ python3 autosecaudit.py
 ### With arguments
 
 ```bash
+# First run: record the authorization for this host
+py autosecaudit.py --authorize https://example.com
+# Then scan
 py autosecaudit.py https://example.com --mode standard
 ```
 
@@ -227,10 +284,15 @@ Scan mode:
 Choice: 2
 
 AUTHORIZED TEST ONLY
-
-I confirm that I have explicit permission to test this target.
-Type YES to continue: YES
+  Operator    : Cam
+  Engagement  : TICKET-142
+  Attestation : I own staging.example.com and authorize this assessment
+  Expires     : 2027-01-05T10:00:00+00:00
+Type YES to confirm this scope: YES
 ```
+
+If no valid record exists for the host, the scan stops before the first
+request and prints the `--authorize` command to run.
 
 ## Scan Modes
 
@@ -341,13 +403,36 @@ Generated in `reports/`:
 - **JSON** — fully structured for programmatic consumption
 - **Markdown** — human-readable, version-control friendly
 
+Every report embeds the authorization record used for the scan (operator,
+engagement, attestation, expiry, proof-of-control status) with the record's
+SHA-256 fingerprint, so a report can be tied back to a specific authorization.
+The number of requests refused by the scope guard is reported as well.
+
+## Local lab
+
+`lab/vulnerable_app.py` is a deliberately vulnerable app bound to
+`127.0.0.1:8081` (reflected XSS, IDOR on `/api/users/<id>`, unprotected
+`/admin`, weak demo login). It is the safe way to exercise the scanner:
+
+```bash
+python3 lab/vulnerable_app.py &
+python3 autosecaudit.py --authorize http://127.0.0.1:8081 \
+    --operator "me" --attest "This is my own local lab environment"
+python3 autosecaudit.py http://127.0.0.1:8081 --mode standard --yes
+```
+
+Never deploy that file anywhere reachable.
+
 ## Safety Guarantees
 
 - ❌ No destructive payloads
 - ❌ No data modification
-- ❌ No brute force by default
+- ❌ No brute force by default (requires `--aggressive`)
 - ❌ No mass file download
-- ✅ Explicit authorization required
+- ✅ Signed, expiring, per-host authorization record required before any request
+- ✅ Scope enforced in the HTTP client, including redirects
+- ✅ Private / loopback / link-local destinations refused unless local lab
+- ✅ Audit trail of authorizations and scan starts
 - ✅ Rate limiting & timeouts
 - ✅ Secret redaction in logs
 - ✅ CTRL+C graceful stop

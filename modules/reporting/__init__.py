@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from datetime import datetime
+from html import escape as html_escape
 from typing import List, Optional
 
 from .models import Finding, Severity, compute_overall_score, findings_by_severity
@@ -71,6 +72,8 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     <strong>Authorized testing only.</strong> This report was produced by a tool
     intended exclusively for systems you own or are explicitly authorized to test.
   </div>
+
+  {authorization_html}
 
   <h2>Executive Summary</h2>
   <div class=\"score\" style=\"color: {score_color};\">{score}/100</div>
@@ -244,10 +247,40 @@ class ReportGenerator:
             "site_protections": ", ".join(siteinfo.protections) or "None detected",
         }
 
+    def _authorization_html(self, authorization: Optional[dict]) -> str:
+        """Render the authorization record that produced this report."""
+        if not authorization:
+            return ""
+        proof = ("verified " + authorization.get("verified_at", "")) \
+            if authorization.get("verified") else "attestation only"
+        rows = [
+            ("Host", authorization.get("host", "")),
+            ("Operator", authorization.get("operator", "")),
+            ("Engagement", authorization.get("engagement", "")),
+            ("Attestation", authorization.get("statement", "")),
+            ("Authorized on", authorization.get("created_at", "")),
+            ("Expires", authorization.get("expires_at", "")),
+            ("Proof of control", proof),
+            ("Record fingerprint (SHA-256)", authorization.get("fingerprint", "")),
+            ("Scope guard", f"{authorization.get('scope_guard_blocked', 0)} "
+                             "request(s) refused"),
+        ]
+        body = "".join(
+            f"<tr><td>{html_escape(str(k))}</td><td>{html_escape(str(v))}</td></tr>"
+            for k, v in rows if v)
+        return (
+            "<h2>Authorization</h2>"
+            "<table><tr><th>Attribute</th><th>Value</th></tr>"
+            f"{body}</table>"
+            "<p class='timestamp'>The record is signed with the scanner's local "
+            "key; the fingerprint identifies the exact attestation this report "
+            "belongs to.</p>")
+
     def generate_html(self, target: str, mode: str, duration: float,
                       findings: List[Finding], discovery=None, siteinfo=None,
                       started: str = "", finished: str = "",
-                      graph=None, chains=None) -> str:
+                      graph=None, chains=None,
+                      authorization: Optional[dict] = None) -> str:
         counts = findings_by_severity(findings)
         score = compute_overall_score(findings)
         score_color = "#7ee787" if score < 30 else "#d29922" if score < 60 else "#f85149"
@@ -354,6 +387,7 @@ class ReportGenerator:
             subdomains_html = ""
 
         site = self._site_rows(siteinfo)
+        authorization_html = self._authorization_html(authorization)
         graph_html = graph.ascii_tree() if graph else "(no graph)"
         graph_nodes = graph.node_count if graph else 0
         graph_edges = len(graph.edges) if graph else 0
@@ -405,6 +439,7 @@ class ReportGenerator:
             attack_graph_html=graph_html,
             graph_nodes=graph_nodes, graph_edges=graph_edges,
             attack_paths_html=paths_html,
+            authorization_html=authorization_html,
             **site,
         )
 
@@ -416,7 +451,8 @@ class ReportGenerator:
     def generate_json(self, target: str, mode: str, duration: float,
                       findings: List[Finding], discovery=None, siteinfo=None,
                       started: str = "", finished: str = "",
-                      graph=None, chains=None) -> str:
+                      graph=None, chains=None,
+                      authorization: Optional[dict] = None) -> str:
         score = compute_overall_score(findings)
         data = {
             "tool": "AutoSecAudit",
@@ -426,6 +462,7 @@ class ReportGenerator:
             "duration_seconds": round(duration, 2),
             "started": started,
             "finished": finished,
+            "authorization": authorization or {},
             "risk_score": score,
             "findings_count": len(findings),
             "findings_by_severity": findings_by_severity(findings),
@@ -455,7 +492,8 @@ class ReportGenerator:
     def generate_markdown(self, target: str, mode: str, duration: float,
                           findings: List[Finding], discovery=None, siteinfo=None,
                           started: str = "", finished: str = "",
-                          graph=None, chains=None) -> str:
+                          graph=None, chains=None,
+                          authorization: Optional[dict] = None) -> str:
         counts = findings_by_severity(findings)
         score = compute_overall_score(findings)
         lines = [
@@ -482,6 +520,27 @@ class ReportGenerator:
             f"| INFO | {counts.get('INFO', 0)} |",
             f"",
         ]
+        if authorization:
+            lines.append("## Authorization")
+            lines.append("")
+            proof = ("verified " + authorization.get("verified_at", "")) \
+                if authorization.get("verified") else "attestation only"
+            auth_rows = [
+                ("Host", authorization.get("host", "")),
+                ("Operator", authorization.get("operator", "")),
+                ("Engagement", authorization.get("engagement", "")),
+                ("Attestation", authorization.get("statement", "")),
+                ("Authorized on", authorization.get("created_at", "")),
+                ("Expires", authorization.get("expires_at", "")),
+                ("Proof of control", proof),
+                ("Record fingerprint (SHA-256)", authorization.get("fingerprint", "")),
+                ("Scope guard", f"{authorization.get('scope_guard_blocked', 0)} "
+                                 "request(s) refused"),
+            ]
+            for key, value in auth_rows:
+                if value:
+                    lines.append(f"- **{key}:** {value}")
+            lines.append("")
         if siteinfo:
             s = siteinfo
             geo = ", ".join(x for x in (s.city, s.region, s.country) if x)
