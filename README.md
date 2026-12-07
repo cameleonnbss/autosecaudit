@@ -347,6 +347,33 @@ request and prints the `--authorize` command to run.
 | `infrastructure` | Ports, services, banners, TLS on in-scope hosts |
 | `full` | Every module enabled |
 
+## Selecting modules (and CI gate)
+
+`--list-modules` prints the inventory offline: category, safety class
+(`passive` / `active` / `intrusive`) and whether the module runs in the
+selected mode.
+
+```bash
+py autosecaudit.py --list-modules
+py autosecaudit.py --list-modules --mode full
+
+# Run only a few modules (discovery always runs: the others consume it)
+py autosecaudit.py https://staging.example.com --only headers,cookies,csp_quality --yes
+
+# Skip the slow or noisy ones
+py autosecaudit.py https://staging.example.com --skip subdomains,infrastructure --yes
+
+# Hard ceiling on outbound requests
+py autosecaudit.py https://staging.example.com --max-requests 500 --yes
+
+# CI gate: exit code 3 when a HIGH or CRITICAL finding exists
+py autosecaudit.py https://staging.example.com --yes --fail-on high
+```
+
+Exit codes: `0` scan completed (and gate passed), `1` refused / invalid
+arguments, `2` scan error, `3` `--fail-on` threshold reached. Module names are
+validated before the first request, so a typo never widens a scan.
+
 ## Configuration (`config.yaml`)
 
 ```yaml
@@ -502,7 +529,8 @@ Never deploy that file anywhere reachable.
 - ✅ Scope enforced in the HTTP client, including redirects
 - ✅ Private / loopback / link-local destinations refused unless local lab
 - ✅ Audit trail of authorizations and scan starts
-- ✅ Rate limiting & timeouts
+- ✅ Rate limiting, timeouts & optional request budget (`--max-requests`)
+- ✅ Module allow-list / deny-list validated before any request
 - ✅ Secret redaction in logs
 - ✅ CTRL+C graceful stop
 

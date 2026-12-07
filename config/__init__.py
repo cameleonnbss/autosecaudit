@@ -37,6 +37,9 @@ class ScanConfig:
     retries: int = 2
     cache: bool = True
     resume: bool = False
+    max_requests: int = 0
+    only_modules: List[str] = field(default_factory=list)
+    skip_modules: List[str] = field(default_factory=list)
 
     modules: Dict[str, bool] = field(default_factory=dict)
 
@@ -75,6 +78,15 @@ def _coerce_int(value: Any, default: int) -> int:
         return default
 
 
+def _coerce_list(value: Any) -> List[str]:
+    """A comma-separated string or YAML list of non-empty strings."""
+    if not value:
+        return []
+    if isinstance(value, str):
+        value = value.split(",")
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
 def load_config(path: str | None = None) -> ScanConfig:
     """Load configuration from YAML and return a :class:`ScanConfig`."""
     config_path = path or DEFAULT_CONFIG_PATH
@@ -102,6 +114,9 @@ def load_config(path: str | None = None) -> ScanConfig:
     cfg.retries = max(0, _coerce_int(scan.get("retries"), 2))
     cfg.cache = _coerce_bool(scan.get("cache"), True)
     cfg.resume = _coerce_bool(scan.get("resume"), False)
+    cfg.max_requests = max(0, _coerce_int(scan.get("max_requests"), 0))
+    cfg.only_modules = _coerce_list(scan.get("only_modules"))
+    cfg.skip_modules = _coerce_list(scan.get("skip_modules"))
 
     cfg.modules = {k: _coerce_bool(v, False) for k, v in (data.get("modules") or {}).items()}
 

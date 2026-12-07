@@ -55,7 +55,8 @@ class HttpClient:
                  auth_username: str = "", auth_password: str = "",
                  auth_cookie: str = "",
                  scope: Optional[Scope] = None,
-                 allow_private: Optional[bool] = None):
+                 allow_private: Optional[bool] = None,
+                 max_requests: int = 0):
         self.timeout = timeout
         self.rate_limit = max(1, rate_limit)
         self.retries = max(0, retries)
@@ -72,6 +73,11 @@ class HttpClient:
         self.requests_count = 0
         self.failures_count = 0
         self.blocked_count = 0
+        # Hard ceiling on outbound requests (0 = unlimited). Once reached,
+        # every further request is refused, so a widening scan can never keep
+        # hammering the target by accident.
+        self.max_requests = max(0, int(max_requests))
+        self.budget_exhausted = False
         self.blocked_hosts: List[str] = []
         self._private_cache: Dict[str, bool] = {}
 
@@ -180,6 +186,15 @@ class HttpClient:
         key = self._cache_key(method, url)
         if self.cache_enabled and method == "GET" and key in self._cache:
             return self._cache[key]
+
+        if self.max_requests and self.requests_count >= self.max_requests:
+            with self._lock:
+                if not self.budget_exhausted:
+                    self.budget_exhausted = True
+                    sys.stderr.write(
+                        f"[budget] {self.max_requests} request(s) reached; "
+                        "further requests refused\n")
+            return None
 
         follow = kwargs.pop("allow_redirects", True)
         self._throttle()

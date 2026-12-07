@@ -109,6 +109,10 @@ from modules.ui import (
 )
 from modules.reporting.models import Finding, Severity
 from modules.reporting import ReportGenerator
+from modules.registry import (
+    MODULE_INFO, VALID_FAIL_ON, UnknownModule, describe_modules,
+    exit_code_for, filter_modules,
+)
 from modules.discovery import DiscoveryModule
 from modules.headers import HeadersTlsModule
 from modules.injection import InjectionModule
@@ -194,6 +198,7 @@ class Scanner:
             auth_username=cfg.auth_username,
             auth_password=cfg.auth_password,
             auth_cookie=cfg.auth_cookie,
+            max_requests=cfg.max_requests,
         )
         self.logger = ScanLogger()
         self.findings: List[Finding] = []
@@ -373,7 +378,10 @@ class Scanner:
         info(f"Mode: {self.cfg.mode}")
         info(f"Scope validated")
 
-        modules = resolve_modules_for_mode(self.cfg)
+        modules = filter_modules(
+            resolve_modules_for_mode(self.cfg),
+            self.cfg.only_modules, self.cfg.skip_modules,
+        )
 
         # --- attack knowledge graph + event bus + rules ---
         host = urlparse(self.cfg.target_url).hostname or self.cfg.target_url
@@ -899,6 +907,9 @@ class Scanner:
         if self.http.blocked_count:
             warn(f"Scope guard refused {self.http.blocked_count} request(s): "
                  f"{', '.join(self.http.blocked_hosts[:5])}")
+        if self.http.budget_exhausted:
+            warn(f"Request budget reached ({self.http.max_requests}); the "
+                 "scan stopped sending requests early.")
 
         # interactive post-scan menu (only when stdin is a real terminal)
         if self.cfg.interactive_menu and sys.stdin.isatty():
@@ -958,6 +969,15 @@ Scanning:
   --password PASS      HTTP Basic auth password (prefer config.yaml)
   --cookie STR         Session cookie, e.g. "session=abc" (prefer config.yaml)
   --no-menu        Skip the interactive post-scan action menu (non-TTY friendly)
+
+Selection & CI:
+  --list-modules   Print every module with its category and safety class,
+                   and whether it runs in the selected --mode
+  --only MODS      Comma-separated modules to run (discovery always runs)
+  --skip MODS      Comma-separated modules to skip
+  --max-requests N Hard ceiling on outbound requests (0 = unlimited)
+  --fail-on LEVEL  CI gate: exit 3 when a finding at or above LEVEL exists
+                   (none, info, low, medium, high, critical)
   --help, -h       Show this help message
 
 Examples:
@@ -988,7 +1008,8 @@ def _positionals(argv: list) -> list:
     valued = {"--mode", "--operator", "--engagement", "--attest",
               "--ttl-days", "--scope", "--authorize", "--revoke",
               "--verify-control", "--ownership-token", "--username",
-              "--password", "--cookie"}
+              "--password", "--cookie", "--only", "--skip",
+              "--fail-on", "--max-requests"}
     out: list = []
     i = 0
     while i < len(argv):
@@ -1116,6 +1137,15 @@ def main(argv: list | None = None) -> int:
 
     cfg = load_config()
 
+    # module inventory — no network, no authorization record needed
+    if "--list-modules" in argv:
+        cfg.mode = (_opt(argv, "--mode") or cfg.mode).strip().lower()
+        print()
+        info(f"Module inventory (mode: {cfg.mode})")
+        print(describe_modules(resolve_modules_for_mode(cfg)))
+        print()
+        return 0
+
     # parse flags
     skip_prompt = "--yes" in argv
     exploit_enabled = "--exploit" in argv
@@ -1139,6 +1169,30 @@ def main(argv: list | None = None) -> int:
     # post-scan interactive menu (default on for TTY; disable with --no-menu)
     cfg.interactive_menu = "--no-menu" not in argv
     positionals = _positionals(argv)
+
+    # module selection, request budget and CI gate
+    only_opt = _opt(argv, "--only")
+    if only_opt:
+        cfg.only_modules = [m.strip() for m in only_opt.split(",") if m.strip()]
+    skip_opt = _opt(argv, "--skip")
+    if skip_opt:
+        cfg.skip_modules = [m.strip() for m in skip_opt.split(",") if m.strip()]
+    max_requests_opt = _opt(argv, "--max-requests")
+    if max_requests_opt:
+        if not max_requests_opt.isdigit():
+            error("--max-requests expects a non-negative integer.")
+            return 1
+        cfg.max_requests = int(max_requests_opt)
+    fail_on = (_opt(argv, "--fail-on") or "none").strip().lower()
+    if fail_on not in VALID_FAIL_ON:
+        error("--fail-on expects one of: " + ", ".join(VALID_FAIL_ON))
+        return 1
+    try:
+        # validate names early, before any scan work starts
+        filter_modules({}, cfg.only_modules, cfg.skip_modules)
+    except UnknownModule as exc:
+        error(str(exc))
+        return 1
 
     if brute_force_enabled and not aggressive:
         error("--brute-force requires --aggressive (explicit, audited opt-in).")
@@ -1238,7 +1292,11 @@ def main(argv: list | None = None) -> int:
         scanner.logger.error(str(exc))
         return 2
 
-    return 0
+    gate = exit_code_for(scanner.findings, fail_on)
+    if fail_on != "none":
+        info(f"CI gate (--fail-on {fail_on}): "
+             + ("FAIL" if gate else "pass"))
+    return gate
 
 
 if __name__ == "__main__":
