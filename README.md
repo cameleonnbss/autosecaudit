@@ -368,6 +368,13 @@ py autosecaudit.py https://staging.example.com --max-requests 500 --yes
 
 # CI gate: exit code 3 when a HIGH or CRITICAL finding exists
 py autosecaudit.py https://staging.example.com --yes --fail-on high
+
+# Plan only: modules, gates and warnings; not a single request is sent
+py autosecaudit.py https://staging.example.com --mode deep --dry-run
+
+# Baseline: the gate only counts findings that are new since that report
+py autosecaudit.py https://staging.example.com --yes --fail-on high \
+    --baseline reports/previous_scan.json
 ```
 
 Exit codes: `0` scan completed (and gate passed), `1` refused / invalid
@@ -498,6 +505,8 @@ Generated in `reports/`:
 - **HTML** — visual report with severity cards, bar chart, detailed findings
 - **JSON** — fully structured for programmatic consumption
 - **Markdown** — human-readable, version-control friendly
+- **SARIF 2.1.0** — for GitHub Code Scanning and other CI consumers
+  (`reporting.formats.sarif`, on by default)
 
 Every report embeds the authorization record used for the scan (operator,
 engagement, attestation, expiry, proof-of-control status) with the record's
@@ -531,6 +540,8 @@ Never deploy that file anywhere reachable.
 - ✅ Audit trail of authorizations and scan starts
 - ✅ Rate limiting, timeouts & optional request budget (`--max-requests`)
 - ✅ Module allow-list / deny-list validated before any request
+- ✅ `--dry-run` prints the full plan offline, before any request
+- ✅ `--baseline` keeps a known backlog from failing CI again
 - ✅ Secret redaction in logs
 - ✅ CTRL+C graceful stop
 

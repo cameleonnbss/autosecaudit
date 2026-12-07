@@ -489,6 +489,24 @@ class ReportGenerator:
             json.dump(data, f, indent=2, ensure_ascii=False)
         return path
 
+    def generate_sarif(self, target: str, mode: str, duration: float,
+                       findings: List[Finding], discovery=None, siteinfo=None,
+                       started: str = "", finished: str = "",
+                       graph=None, chains=None,
+                       authorization: Optional[dict] = None) -> str:
+        """SARIF 2.1.0 log for GitHub Code Scanning / other CI consumers."""
+        from .sarif import build_sarif
+
+        data = build_sarif(
+            target, findings,
+            authorization=authorization,
+            run_started_at=started,
+        )
+        path = self._base_path("sarif", target)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        return path
+
     def generate_markdown(self, target: str, mode: str, duration: float,
                           findings: List[Finding], discovery=None, siteinfo=None,
                           started: str = "", finished: str = "",

@@ -56,6 +56,8 @@ class ScanConfig:
     formats_html: bool = True
     formats_json: bool = True
     formats_markdown: bool = True
+    formats_sarif: bool = True
+    baseline_path: str = ""
     interactive_menu: bool = True
 
     raw: Dict[str, Any] = field(default_factory=dict)
@@ -140,6 +142,8 @@ def load_config(path: str | None = None) -> ScanConfig:
     cfg.formats_html = _coerce_bool(fmts.get("html"), True)
     cfg.formats_json = _coerce_bool(fmts.get("json"), True)
     cfg.formats_markdown = _coerce_bool(fmts.get("markdown"), True)
+    cfg.formats_sarif = _coerce_bool(fmts.get("sarif"), True)
+    cfg.baseline_path = str(reporting.get("baseline", "") or "").strip()
 
     return cfg
 

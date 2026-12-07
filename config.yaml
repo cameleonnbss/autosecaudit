@@ -114,7 +114,9 @@ safety:
 
 reporting:
   output_dir: "reports"
+  baseline: ""             # previous JSON report to diff against (--baseline)
   formats:
     html: true
     json: true
     markdown: true
+    sarif: true             # SARIF 2.1.0 for GitHub Code Scanning / CI

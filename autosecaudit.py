@@ -113,6 +113,11 @@ from modules.registry import (
     MODULE_INFO, VALID_FAIL_ON, UnknownModule, describe_modules,
     exit_code_for, filter_modules,
 )
+from modules.baseline import (
+    BaselineError, compare as compare_baseline, finding_fingerprint,
+    load_baseline,
+)
+from modules.dryrun import build_plan, render_plan
 from modules.discovery import DiscoveryModule
 from modules.headers import HeadersTlsModule
 from modules.injection import InjectionModule
@@ -900,6 +905,14 @@ class Scanner:
                 authorization=self.authorization_summary(),
             )
             report_paths.append(path)
+        if self.cfg.formats_sarif:
+            path = gen.generate_sarif(
+                self.cfg.target_url, self.cfg.mode, duration,
+                self.findings, self.discovery, self.siteinfo, started_at, finished_at,
+                graph=self.graph, chains=self.chains,
+                authorization=self.authorization_summary(),
+            )
+            report_paths.append(path)
 
         # Print final summary with reports
         print_scan_complete(len(self.findings), duration, report_paths)
@@ -978,6 +991,10 @@ Selection & CI:
   --max-requests N Hard ceiling on outbound requests (0 = unlimited)
   --fail-on LEVEL  CI gate: exit 3 when a finding at or above LEVEL exists
                    (none, info, low, medium, high, critical)
+  --baseline PATH  Diff against a previous JSON report; the gate then only
+                   counts findings that are new since that baseline
+  --dry-run        Print the scan plan (modules, gates, warnings) and exit
+                   without sending a single request
   --help, -h       Show this help message
 
 Examples:
@@ -1009,7 +1026,7 @@ def _positionals(argv: list) -> list:
               "--ttl-days", "--scope", "--authorize", "--revoke",
               "--verify-control", "--ownership-token", "--username",
               "--password", "--cookie", "--only", "--skip",
-              "--fail-on", "--max-requests"}
+              "--fail-on", "--max-requests", "--baseline"}
     out: list = []
     i = 0
     while i < len(argv):
@@ -1206,6 +1223,25 @@ def main(argv: list | None = None) -> int:
         if idx + 1 < len(argv):
             cfg.mode = argv[idx + 1].lower()
 
+    # dry run: show exactly what would run, offline, before any prompt
+    if "--dry-run" in argv:
+        modules = filter_modules(
+            resolve_modules_for_mode(cfg),
+            cfg.only_modules, cfg.skip_modules,
+        )
+        record = None
+        if cfg.target_url:
+            try:
+                record = authz.verify_record(
+                    cfg.target_url,
+                    require_proof=cfg.require_proof_of_control,
+                )
+            except authz.AuthorizationError:
+                record = None
+        print()
+        print(render_plan(build_plan(cfg, modules, record)))
+        return 0
+
     # interactive target entry if not provided
     if not cfg.target_url:
         print()
@@ -1292,9 +1328,37 @@ def main(argv: list | None = None) -> int:
         scanner.logger.error(str(exc))
         return 2
 
-    gate = exit_code_for(scanner.findings, fail_on)
+    # optional baseline diff: the gate only counts findings that are new
+    # since the reference report, so a known backlog does not block CI.
+    gate_findings = scanner.findings
+    baseline = _opt(argv, "--baseline") or cfg.baseline_path
+    if baseline:
+        try:
+            items = load_baseline(baseline)
+        except BaselineError as exc:
+            error(f"Baseline: {exc}")
+            return 1
+        diff = compare_baseline(scanner.findings, items)
+        known_fingerprints = set()
+        for item in items:
+            known_fingerprints.add(
+                str(item.get("fingerprint") or finding_fingerprint(item)))
+        gate_findings = [
+            f for f in scanner.findings
+            if finding_fingerprint(f) not in known_fingerprints
+        ]
+        print()
+        info(f"Baseline {baseline}: {diff.summary()}")
+        for f in gate_findings[:10]:
+            warn(f"  NEW    {f.severity.value:<8} {f.title}")
+        for item in diff.resolved[:10]:
+            info(f"  FIXED  {str(item.get('severity', '?')):<8} "
+                 f"{item.get('title', '?')}")
+
+    gate = exit_code_for(gate_findings, fail_on)
     if fail_on != "none":
-        info(f"CI gate (--fail-on {fail_on}): "
+        scope_note = " (new vs baseline)" if baseline else ""
+        info(f"CI gate (--fail-on {fail_on}{scope_note}): "
              + ("FAIL" if gate else "pass"))
     return gate
 
