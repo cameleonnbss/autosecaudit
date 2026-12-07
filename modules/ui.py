@@ -396,6 +396,107 @@ class Dashboard:
             print()
             _safe_print(_wrap("-" * 60, "gray"))
 
+# --- Extra ASCII animations (no dependency, TTY-aware) ---
+_BOX_WIDTH = 62
+
+
+def _anim_enabled() -> bool:
+    """Animations only run on a color-capable terminal (checked at call time)."""
+    return bool(_IS_TTY and _COLORS_ENABLED)
+
+
+def _box_line(text: str = "") -> str:
+    """One ASCII box row, truncated to the box width."""
+    inner = _BOX_WIDTH - 2
+    if len(text) > inner - 1:
+        text = text[: inner - 4] + "..."
+    return "| " + text.ljust(inner - 1) + "|"
+
+
+def animate_radar(label: str = "RECON", frames: int = 8,
+                  delay: float = 0.05) -> None:
+    """Small radar sweep: a marker travels across a track and settles."""
+    if not _anim_enabled():
+        _safe_print(_wrap(f"  {label} ...", "cyan"))
+        return
+    width = 28
+    for i in range(max(1, frames)):
+        pos = i % width
+        track = "." * pos + "o" + "." * (width - pos - 1)
+        sys.stdout.write("\r" + _wrap(f"  [{track}] {label}", "bright_cyan"))
+        sys.stdout.flush()
+        time.sleep(delay)
+    sys.stdout.write("\r" + " " * (width + len(label) + 8) + "\r")
+    _safe_print(_wrap(f"  [{label}] sweep complete", "bright_cyan"))
+
+
+def animate_phase_chain(phases, delay: float = 0.06,
+                        active: Optional[int] = None) -> None:
+    """Draw ``[x] -> [>] -> [ ]`` and advance through the given phases."""
+    phases = [str(p) for p in phases]
+    if not phases:
+        return
+    if not _anim_enabled():
+        _safe_print(_wrap("  " + " -> ".join(phases), "cyan"))
+        return
+    if active is None:
+        active = max(0, len(phases) - 2)
+    active = max(0, min(active, len(phases) - 1))
+    for step in range(len(phases) + 1):
+        cells = []
+        for index, label in enumerate(phases):
+            if step > index or index < active:
+                cells.append(f"[x] {label}")
+            elif step == index and index == active:
+                cells.append(f"[>] {label}")
+            else:
+                cells.append(f"[ ] {label}")
+        sys.stdout.write("\r" + _wrap("  " + " -> ".join(cells), "cyan"))
+        sys.stdout.flush()
+        time.sleep(delay)
+    sys.stdout.write("\n")
+
+
+def spinner_line(text: str, frames: int = 6, delay: float = 0.05) -> None:
+    """One-line spinner that finishes with ``[ok] <text>``."""
+    if not _anim_enabled():
+        _safe_print(_wrap(f"  [ok] {text}", "green"))
+        return
+    for i in range(max(1, frames)):
+        frame = SPINNER_FRAMES[i % len(SPINNER_FRAMES)]
+        sys.stdout.write("\r" + _wrap(f"  {frame} {text}", "cyan"))
+        sys.stdout.flush()
+        time.sleep(delay)
+    sys.stdout.write("\r" + " " * (len(text) + 8) + "\r")
+    _safe_print(_wrap(f"  [ok] {text}", "green"))
+
+
+def print_run_summary(target: str, mode: str, findings_count: int,
+                      critical_count: int, high_count: int, duration: float,
+                      reports: List[str]) -> None:
+    """Compact boxed end-of-run summary (plain ASCII, 62 columns)."""
+    minutes, seconds = divmod(int(max(0.0, duration)), 60)
+    border = "+" + "-" * (_BOX_WIDTH - 2) + "+"
+    _safe_print(_wrap(border, "green"))
+    _safe_print(_wrap(_box_line("AUTOSECAUDIT - RUN SUMMARY"), "bold"))
+    _safe_print(_wrap(border, "green"))
+    _safe_print(_wrap(_box_line(f"Target   : {target}"), "gray"))
+    _safe_print(_wrap(
+        _box_line(f"Mode     : {str(mode).upper()}   Duration: {minutes}m {seconds}s"),
+        "gray"))
+    _safe_print(_wrap(
+        _box_line(f"Findings : {findings_count}   CRITICAL: {critical_count}"
+                  f"   HIGH: {high_count}"), "gray"))
+    _safe_print(_wrap(border, "green"))
+    if reports:
+        _safe_print(_wrap(_box_line("Reports:"), "gray"))
+        for path in list(reports)[:6]:
+            _safe_print(_wrap(_box_line(f"  -> {path}"), "gray"))
+    else:
+        _safe_print(_wrap(_box_line("Reports : (none)"), "gray"))
+    _safe_print(_wrap(border, "green"))
+
+
 # --- Prompt functions ---
 def prompt(msg: str) -> str:
     return input(_wrap(f"{msg} ", "bold")).strip()
@@ -436,12 +537,14 @@ def animate_discovery():
     """Animate the discovery phase."""
     _safe_print(_wrap("  [PHASE 1] RECONNAISSANCE", "bright_cyan"))
     _safe_print(_wrap("  " + "-" * 40, "gray"))
+    animate_radar("RECON")
 
 def animate_testing():
     """Animate the testing phase."""
     _safe_print("")
     _safe_print(_wrap("  [PHASE 2] VULNERABILITY TESTING", "bright_cyan"))
     _safe_print(_wrap("  " + "-" * 40, "gray"))
+    animate_phase_chain(["RECON", "PLAN", "TEST", "REPORT"], active=2)
 
 def animate_exploitation():
     """Animate the exploitation phase."""
@@ -454,6 +557,7 @@ def animate_report():
     _safe_print("")
     _safe_print(_wrap("  [PHASE 4] REPORT GENERATION", "bright_cyan"))
     _safe_print(_wrap("  " + "-" * 40, "gray"))
+    spinner_line("writing reports")
 
 def print_scan_complete(findings_count: int, duration: float, report_paths: List[str]):
     """Print the final scan summary."""

@@ -94,6 +94,14 @@ modules:
   js_sinks: true             # Dangerous JS sinks (DOM-XSS review signal)
   html_comments: true        # Secrets/TODOs in HTML comments (masked)
   form_security: true        # Form transport / password-field checks
+  permissions_policy: true   # Permissions-Policy presence / wildcard grants
+  referrer_policy: true      # Referrer-Policy presence / unsafe-url leakage
+  mime_sniffing: true        # X-Content-Type-Options + content-type mismatch
+  obsolete_headers: true     # Deprecated/harmful legacy headers (HPKP, Expect-CT...)
+  pwa_manifest: true         # PWA manifest scope / start_url boundaries
+  integrity_policy: true     # Integrity-Policy / require-sri-for coverage
+  error_disclosure: true     # Verbose error pages, soft-404 masking (active probe)
+  clear_site_data: true      # Clear-Site-Data on logout endpoints
 
 authorization:
   # Every scan requires a signed authorization record for the target host

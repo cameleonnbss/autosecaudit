@@ -18,11 +18,14 @@ class BaseModule(ABC):
     name: str = "base"
 
     def __init__(self, http: HttpClient, logger: ScanLogger,
-                 target: str, config=None):
+                 target: str, config=None, discovery=None):
         self.http = http
         self.logger = logger
         self.target = target.rstrip("/")
         self.config = config
+        # Optional discovery result; modules that do not need it simply
+        # ignore it, and the scanner always passes it to simple modules.
+        self.discovery = discovery
 
     @abstractmethod
     def scan(self) -> List[Finding]:

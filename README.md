@@ -65,7 +65,9 @@ falls back to `python`).
   every request
 - **Flexible target input** — `https://example.com`, `example.com` or
   `192.0.2.10:8443` are all accepted
-- **Modular architecture** — 60+ detection modules
+- **Modular architecture** — 70+ detection modules
+- **Animated ASCII UI** — radar sweep, phase chain, spinner and a boxed
+  end-of-run summary; plain single lines when the output is not a TTY
 - **Site OSINT** — hosting provider, geolocation, ISP/ASN, registrar, domain age,
   expiration, nameservers, public emails (WHOIS/RDAP + mailto links on pages),
   **SPF/DKIM/DMARC/MX/CAA DNS records**, reverse DNS, first archived snapshot,
@@ -493,6 +495,14 @@ safety:
 - Dangerous JavaScript sinks (DOM-XSS review signal)
 - Secrets and TODOs in HTML comments (values masked)
 - Form security: GET password forms, HTTP actions, password autocomplete
+- `Permissions-Policy`: missing policy, powerful features granted to `*`
+- `Referrer-Policy`: missing, `unsafe-url`, legacy downgrade-only values
+- MIME sniffing: `X-Content-Type-Options` absent, HTML served as another type
+- Obsolete headers: `X-XSS-Protection`, HPKP, `Expect-CT`
+- PWA manifest: `scope` / `start_url` escaping the origin, HTTP on HTTPS
+- `Integrity-Policy` / CSP `require-sri-for` coverage
+- Logout endpoints without `Clear-Site-Data`
+- Verbose error pages and soft-404 masking (one harmless random-path probe)
 
 ### CVE
 - Correlation against a built-in KB (Log4Shell, Spring4Shell, Struts, Joomla, etc.)

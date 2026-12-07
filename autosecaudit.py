@@ -52,6 +52,14 @@ from modules.third_party import ThirdPartyModule
 from modules.js_sinks import JsSinksModule
 from modules.html_comments import HtmlCommentsModule
 from modules.form_security import FormSecurityModule
+from modules.permissions_policy import PermissionsPolicyModule
+from modules.referrer_policy import ReferrerPolicyModule
+from modules.mime_sniffing import MimeSniffingModule
+from modules.obsolete_headers import ObsoleteHeadersModule
+from modules.pwa_manifest import PwaManifestModule
+from modules.integrity_policy import IntegrityPolicyModule
+from modules.error_disclosure import ErrorDisclosureModule
+from modules.clear_site_data import ClearSiteDataModule
 
 
 # Modules that share the standard (http, logger, target, config, discovery)
@@ -75,6 +83,14 @@ _SIMPLE_MODULES = {
     "js_sinks": JsSinksModule,
     "html_comments": HtmlCommentsModule,
     "form_security": FormSecurityModule,
+    "permissions_policy": PermissionsPolicyModule,
+    "referrer_policy": ReferrerPolicyModule,
+    "mime_sniffing": MimeSniffingModule,
+    "obsolete_headers": ObsoleteHeadersModule,
+    "pwa_manifest": PwaManifestModule,
+    "integrity_policy": IntegrityPolicyModule,
+    "error_disclosure": ErrorDisclosureModule,
+    "clear_site_data": ClearSiteDataModule,
 }
 
 # Relative value of each passive module in the attack queue (0-1).
@@ -97,6 +113,14 @@ _NEW_MODULE_SURFACE = {
     "js_sinks": 0.5,
     "html_comments": 0.5,
     "form_security": 0.6,
+    "permissions_policy": 0.7,
+    "referrer_policy": 0.7,
+    "mime_sniffing": 0.75,
+    "obsolete_headers": 0.6,
+    "pwa_manifest": 0.5,
+    "integrity_policy": 0.5,
+    "error_disclosure": 0.8,
+    "clear_site_data": 0.5,
 }
 from modules.http_client import HttpClient
 from modules.logger import ScanLogger
@@ -104,7 +128,7 @@ from modules.ui import (
     print_banner, info, warn, error, finding as print_finding,
     progress_bar, prompt, prompt_options, Dashboard,
     animate_scan_start, animate_discovery, animate_testing,
-    animate_exploitation, animate_report, print_scan_complete,
+    animate_exploitation, animate_report, print_run_summary,
     module_start, module_done,
 )
 from modules.reporting.models import Finding, Severity
@@ -430,7 +454,8 @@ class Scanner:
                     self.logger.logger.info(line)
                     info(f"  {line}")
                 for mod_key in adaptive:
-                    modules[mod_key] = True
+                    if self._module_allowed(mod_key):
+                        modules[mod_key] = True
 
         if modules.get("siteinfo"):
             module_start("siteinfo")
@@ -455,6 +480,8 @@ class Scanner:
         # apply rules + parameter-class implications
         for mod_key, mult in self.rules.action_to_modules(
                 self.rules.evaluate()).items():
+            if not self._module_allowed(mod_key):
+                continue
             self.queue.add(mod_key, relevance=mult,
                            impact=self.rules.impact_for(mod_key))
         for mod_key, mult in self.rules.implications_from_parameters().items():
@@ -480,6 +507,10 @@ class Scanner:
                     break
                 key = item["module"]
                 if key in ("discovery", "siteinfo", "exploit"):
+                    continue
+                # --only / --skip stay authoritative even when the rules
+                # engine or the adaptive planner queued extra work.
+                if not self._module_allowed(key):
                     continue
                 # group module keys that share one runner (injection, headers/tls)
                 if key in self._INJECTION_KEYS:
@@ -538,7 +569,8 @@ class Scanner:
                     self.rules.evaluate()).items():
                 if mod_key in ("discovery", "siteinfo", "exploit"):
                     continue
-                if mod_key not in self.queue.keys():
+                if mod_key not in self.queue.keys() and \
+                        self._module_allowed(mod_key):
                     self.queue.add(mod_key, relevance=mult,
                                    impact=self.rules.impact_for(mod_key))
                     new_added = True
@@ -820,6 +852,15 @@ class Scanner:
             return 0.9  # always relevant — availability check
         return base
 
+    def _module_allowed(self, key: str) -> bool:
+        """``--only`` / ``--skip`` are binding for every code path."""
+        if key == "discovery":
+            return True
+        if key in (self.cfg.skip_modules or []):
+            return False
+        only = self.cfg.only_modules or []
+        return not only or key in only
+
     def _build_queue(self, modules: dict) -> None:
         """Populate the attack queue from the enabled module map."""
         for key, enabled in modules.items():
@@ -914,8 +955,14 @@ class Scanner:
             )
             report_paths.append(path)
 
-        # Print final summary with reports
-        print_scan_complete(len(self.findings), duration, report_paths)
+        # Print final boxed summary with reports
+        critical = sum(1 for f in self.findings
+                       if f.severity == Severity.CRITICAL)
+        high = sum(1 for f in self.findings if f.severity == Severity.HIGH)
+        print_run_summary(
+            self.cfg.target_url, self.cfg.mode, len(self.findings),
+            critical, high, duration, report_paths,
+        )
         info(f"Log: {self.logger.log_path}")
         if self.http.blocked_count:
             warn(f"Scope guard refused {self.http.blocked_count} request(s): "

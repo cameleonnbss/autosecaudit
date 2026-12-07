@@ -54,6 +54,30 @@ class TestSarifWiring(unittest.TestCase):
         self.assertEqual(len(data["runs"][0]["results"]), 1)
 
 
+class TestOnlyIsAuthoritative(unittest.TestCase):
+    def _scanner(self, only=None, skip=None):
+        from config import ScanConfig
+        return autosecaudit.Scanner(ScanConfig(
+            only_modules=only or [], skip_modules=skip or []))
+
+    def test_rules_and_adaptive_engine_cannot_widen_only(self):
+        scanner = self._scanner(only=["headers"])
+        self.assertTrue(scanner._module_allowed("headers"))
+        self.assertTrue(scanner._module_allowed("discovery"))
+        self.assertFalse(scanner._module_allowed("waf"))
+        self.assertFalse(scanner._module_allowed("cache"))
+
+    def test_skip_wins_over_everything(self):
+        scanner = self._scanner(skip=["waf"])
+        self.assertFalse(scanner._module_allowed("waf"))
+        self.assertTrue(scanner._module_allowed("headers"))
+
+    def test_no_filter_allows_everything(self):
+        scanner = self._scanner()
+        self.assertTrue(scanner._module_allowed("waf"))
+        self.assertTrue(scanner._module_allowed("anything_else"))
+
+
 class TestBaselineGate(unittest.TestCase):
     def test_only_new_findings_count(self):
         known = _finding("Known issue", Severity.HIGH, "/old")

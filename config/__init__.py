@@ -155,7 +155,9 @@ PASSIVE_MODULES = (
     "well_known", "source_maps", "dns_security", "transport_policy",
     "webdav", "sri", "mixed_content", "jsonp", "crossdomain_policy",
     "robots_disclosure", "third_party", "js_sinks", "html_comments",
-    "form_security",
+    "form_security", "permissions_policy", "referrer_policy",
+    "mime_sniffing", "obsolete_headers", "pwa_manifest",
+    "integrity_policy", "clear_site_data",
 )
 
 
@@ -204,7 +206,7 @@ def resolve_modules_for_mode(cfg: ScanConfig) -> Dict[str, bool]:
             "rate_limiting": True, "info_disclosure": True, "secrets_exposure": True,
             "http_smuggling": False, "upload": True, "oauth": False, "saml": False,
             "http_methods": True, "mass_assignment": False,
-            "ddos_protection": True,
+            "ddos_protection": True, "error_disclosure": True,
         },
         "deep": {
             "discovery": True, "headers": True, "tls": True,
@@ -224,7 +226,7 @@ def resolve_modules_for_mode(cfg: ScanConfig) -> Dict[str, bool]:
             "rate_limiting": True, "info_disclosure": True, "secrets_exposure": True,
             "http_smuggling": False, "upload": True, "oauth": True, "saml": True,
             "http_methods": True, "mass_assignment": True,
-            "ddos_protection": True,
+            "ddos_protection": True, "error_disclosure": True,
         },
         "web": {
             "discovery": True, "headers": True, "tls": True,
@@ -285,7 +287,7 @@ def resolve_modules_for_mode(cfg: ScanConfig) -> Dict[str, bool]:
             "rate_limiting": True, "info_disclosure": True, "secrets_exposure": True,
             "http_smuggling": True, "upload": True, "oauth": True, "saml": True,
             "http_methods": True, "mass_assignment": True,
-            "ddos_protection": True,
+            "ddos_protection": True, "error_disclosure": True,
         },
     }
     preset = mode_presets.get(cfg.mode, mode_presets["standard"])
