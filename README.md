@@ -43,6 +43,32 @@ py autosecaudit.py
 Or simply double-click `run.bat` on Windows (it uses the `py` launcher and
 falls back to `python`).
 
+### Standalone Windows executable (no Python needed)
+
+Download `AutoSecAudit.exe` from the
+[Releases](https://github.com/cameleonnbss/autosecaudit/releases) page. The
+single file contains the Python runtime, every dependency, `config.yaml`,
+`config/rules.yaml` and the wordlists. Nothing to install.
+
+```powershell
+AutoSecAudit.exe --help
+AutoSecAudit.exe --list-modules
+AutoSecAudit.exe --authorize https://staging.example.com --operator "You" --attest "I own this host and authorize the test"
+AutoSecAudit.exe https://staging.example.com --mode standard --yes
+```
+
+- Put the `.exe` in a folder you can write to. On first run it creates
+  `authorizations/`, `logs/` and `reports/` **next to the executable**.
+- Verify the download with `SHA256SUMS.txt` from the same release.
+- SmartScreen may warn because the file is not code-signed: *More info →
+  Run anyway*.
+- No external tools are called. DNS uses `dnspython`, HTTP uses `requests`;
+  `whois`, `nmap`, `openssl` and `curl` are not required.
+
+Nothing is left out of the executable: there is no module that needs a system
+binary or a Python package at run time. Only network access is needed, and DNS
+resolution plus OSINT/RDAP lookups require it.
+
 > Created by **cameleonnbss** (aka *camzzz*) —
 > [github.com/cameleonnbss](https://github.com/cameleonnbss) — see
 > [LICENSE](LICENSE) (MIT, 2026).
@@ -559,11 +585,36 @@ Never deploy that file anywhere reachable.
 
 ```bash
 # Linux / macOS
-python3 -m pytest tests/ -v
+python3 -m unittest discover -s tests -t .
 
 # Windows
-py -m pytest tests/ -v
+py -m unittest discover -s tests -t .
 ```
+
+## Build the executable
+
+Windows, from the repository root:
+
+```bat
+packaging\build_windows.bat
+```
+
+Or manually, on any OS:
+
+```bash
+pip install -r requirements.txt pyinstaller
+pyinstaller packaging/autosecaudit.spec --clean --noconfirm
+# -> dist/AutoSecAudit.exe (Windows) / dist/AutoSecAudit (Linux, macOS)
+```
+
+The spec bundles `config.yaml`, `config/rules.yaml` and `wordlists/`. At run
+time `authorizations/`, `logs/` and `reports/` are created next to the
+executable. The GitHub workflow
+`.github/workflows/release-windows.yml` builds the Windows file, runs the
+tests, smoke-tests `--list-modules` and publishes the release with
+`SHA256SUMS.txt`.
+
+Changes per version are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 

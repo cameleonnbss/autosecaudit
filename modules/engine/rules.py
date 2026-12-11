@@ -15,11 +15,9 @@ import yaml
 
 from modules.engine.graph import AttackGraph, classify_parameter, implications_for_class
 from modules.engine.events import EventBus
+from modules.paths import bundled_path
 
-_RULES_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-    "config", "rules.yaml",
-)
+_RULES_PATH = bundled_path("config", "rules.yaml")
 
 # Module keys -> base impact (used by the prioritizer)
 MODULE_IMPACT = {

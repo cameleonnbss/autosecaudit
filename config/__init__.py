@@ -13,11 +13,11 @@ from typing import Any, Dict, List
 
 import yaml
 
+from modules.paths import bundled_path
 
-DEFAULT_CONFIG_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "config.yaml",
-)
+
+#: Bundled with the executable; read through we can write nothing here.
+DEFAULT_CONFIG_PATH = bundled_path("config.yaml")
 
 
 @dataclass

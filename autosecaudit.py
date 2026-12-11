@@ -30,6 +30,7 @@ if _HERE not in sys.path:
 from config import load_config, resolve_modules_for_mode, ScanConfig
 from modules import authz
 from modules.authz import normalize_host
+from modules.paths import prepare_environment
 from modules.authorization import (
     OwnershipVerifier, generate_token, normalize_target,
     verification_instructions,
@@ -1188,6 +1189,9 @@ def _handle_authz_cli(argv: list) -> Optional[int]:
 
 def main(argv: list | None = None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
+    # In a frozen build, keep reports/, logs/ and authorizations/ next to the
+    # executable (the one-file extraction directory is temporary).
+    prepare_environment()
     print_banner()
 
     # help flag

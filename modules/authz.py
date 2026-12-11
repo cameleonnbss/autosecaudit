@@ -39,7 +39,11 @@ from datetime import datetime, timedelta, timezone
 from typing import Dict, Iterable, List, Optional, Tuple
 from urllib.parse import urlparse
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from modules.paths import state_root
+
+#: Writable state lives next to the executable in a frozen build, so records
+#: and the signing key survive between runs (the one-file temp dir does not).
+ROOT = state_root()
 
 #: Overridable so tests never touch a real installation's records.
 AUTHZ_DIR = os.environ.get("AUTOSECAUDIT_AUTHZ_DIR") or os.path.join(
